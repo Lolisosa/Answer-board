@@ -963,7 +963,7 @@ h2.alt { letter-spacing: -0.01em; }
     const tasks = {};
     for (const n of ALTS) {
       const t = { title: TASK_TITLES[n] || "Task " + n, closed: false, hidden: false };
-      if (TYPES[n] === "amount") Object.assign(t, { zeroAt: 1000, maxPts: 100 });
+      if (TYPES[n] === "amount") Object.assign(t, { bestAt: 0, zeroAt: 1000, maxPts: 100 });
       if (TYPES[n] === "vote") Object.assign(t, { options: VOTES[n].options.slice(), correct: null, version: VOTES[n].version || 1, maxPts: 100 });
       if (TYPES[n] === "vote" || TYPES[n] === "text") Object.assign(t, { keywords: ((DEFAULT_KEYWORDS[n] || {}).any || []).slice(), kwByOption: JSON.parse(JSON.stringify((DEFAULT_KEYWORDS[n] || {}).byOption || {})), kwPoints: 10, kwMax: 100 });
       tasks[n] = t;
@@ -1003,8 +1003,10 @@ h2.alt { letter-spacing: -0.01em; }
       if (typeof r.closed === "boolean") t.closed = r.closed;
       if (typeof r.hidden === "boolean") t.hidden = r.hidden;
       if (TYPES[n] === "amount") {
-        const z = Number(r.zeroAt);
-        if (Number.isFinite(z) && z >= 1) t.zeroAt = Math.min(1000000, z);
+        const b = Number(r.bestAt), z = Number(r.zeroAt);
+        if (Number.isFinite(b) && b >= 0) t.bestAt = Math.min(1000000, b);
+        if (Number.isFinite(z) && z >= 0) t.zeroAt = Math.min(1000000, z);
+        if (t.zeroAt === t.bestAt) t.zeroAt = Math.min(1000000, t.bestAt + 1000);
         t.maxPts = clampInt(r.maxPts, 0, 1000, t.maxPts);
       }
       if (TYPES[n] === "vote") {
@@ -1043,8 +1045,17 @@ h2.alt { letter-spacing: -0.01em; }
     renderRules();
   }
   function amountPts(n, v) {
-    const t = settings.tasks[n] || { zeroAt: 1000, maxPts: 100 };
-    return Math.round(t.maxPts * Math.max(0, 1 - Math.abs(v) / t.zeroAt));
+    const t = settings.tasks[n] || { bestAt: 0, zeroAt: 1000, maxPts: 100 };
+    const best = t.bestAt || 0, span = Math.abs(t.zeroAt - best) || 1;
+    return Math.round(t.maxPts * Math.max(0, 1 - Math.abs(v - best) / span));
+  }
+  // How an amount task gives points, in words: [[text, bold], ...]
+  function amountRuleParts(t) {
+    const best = t.bestAt || 0, span = Math.abs(t.zeroAt - best) || 1, lo = best - span, hi = best + span;
+    const p = [["€" + fmt(best), true], [" gives ", false], [t.maxPts + " points", true]];
+    if (best === 0) return p.concat([[", and ", false], ["€" + fmt(hi) + " or more gives 0.", true]]);
+    if (lo < 0) return p.concat([[". The further from €" + fmt(best) + ", the fewer the points: ", false], ["€" + fmt(hi) + " or more gives 0.", true]]);
+    return p.concat([[". The further from €" + fmt(best) + ", the fewer the points: ", false], ["€" + fmt(lo) + " or less and €" + fmt(hi) + " or more give 0.", true]]);
   }
   // Keyword points: each keyword found in a team's explanation (or written answer) gives kwPoints, at most kwMax per task.
   // Matching ignores case and punctuation; a keyword also matches longer words that start with it (wind -> windy).
@@ -1095,7 +1106,7 @@ h2.alt { letter-spacing: -0.01em; }
     };
     for (const n of ALTS.filter((k) => TYPES[k] === "amount")) {
       const t = settings.tasks[n];
-      line([["Task " + n + ": ", false], ["€0", true], [" gives ", false], [t.maxPts + " points", true], [", and ", false], ["€" + fmt(t.zeroAt) + " or more gives 0.", true]]);
+      line([["Task " + n + ": ", false]].concat(amountRuleParts(t)));
     }
     const votes = ALTS.filter((k) => TYPES[k] === "vote");
     if (votes.length) {
@@ -1112,7 +1123,7 @@ h2.alt { letter-spacing: -0.01em; }
     const kw = hasKeywords(n) ? " A good explanation can earn up to " + maxKwPts(n) + " points." : "";
     if (TYPES[n] === "vote") return "Pick one option and explain why." + (Number.isInteger(t.correct) ? " The right option gives " + t.maxPts + " points." : "") + kw + (!scores(n) ? " This vote gives no points for now." : "");
     if (TYPES[n] === "text") return "Write a longer answer and pin it to the board. Other teams read it by hovering over your team's note." + kw;
-    return "€0 gives " + t.maxPts + " points. €" + fmt(t.zeroAt) + " or more gives 0 points.";
+    return amountRuleParts(t).map((x) => x[0]).join("");
   }
   const lockedFor = (n) => settings.paused || !!(settings.tasks[n] && settings.tasks[n].closed);
 
@@ -2217,9 +2228,20 @@ h2.alt { letter-spacing: -0.01em; }
     let extra = () => ({});
     if (TYPES[n] === "amount") {
       const g = el("div", "fgrid");
-      const mp = numField("Points for €0", t.maxPts, 0, 1000), za = numField("Amount that gives 0 points (€)", t.zeroAt, 1, 1000000);
-      g.append(mp.label, za.label); form.append(g, el("p", "sub", "Points fall evenly from the top score at €0 down to 0 points at this amount."));
-      extra = () => ({ maxPts: Number(mp.input.value), zeroAt: Number(za.input.value) });
+      const ba = numField("Amount that gives full points (€)", t.bestAt || 0, 0, 1000000), mp = numField("Full points", t.maxPts, 0, 1000);
+      const za = numField("Amount that gives 0 points (€)", t.zeroAt, 0, 1000000);
+      g.append(ba.label, mp.label, za.label);
+      const preview = el("p", "sub");
+      const drawPreview = () => {
+        const b = Number(ba.input.value), m = Number(mp.input.value), z = Number(za.input.value);
+        preview.textContent = (ba.input.value !== "" && za.input.value !== "" && Number.isFinite(b) && Number.isFinite(m) && Number.isFinite(z) && b !== z)
+          ? "Students will see: " + amountRuleParts({ bestAt: b, maxPts: Math.round(m), zeroAt: z }).map((x) => x[0]).join("") + (b > 0 ? " Answers both above and below €" + fmt(b) + " lose points." : "")
+          : "Fill in all three. The two amounts must be different.";
+      };
+      for (const f of [ba, mp, za]) f.input.addEventListener("input", drawPreview);
+      drawPreview();
+      form.append(g, preview);
+      extra = () => ({ bestAt: Number(ba.input.value), maxPts: Number(mp.input.value), zeroAt: Number(za.input.value) });
     }
     if (TYPES[n] === "vote") {
       let opts = t.options.slice(), removed = false;
@@ -2288,8 +2310,10 @@ h2.alt { letter-spacing: -0.01em; }
         if (k.keywords.some((w) => w.length > 80)) return setSt(st, "Keep each keyword under 80 characters.", "err");
       }
       if (TYPES[n] === "amount") {
-        if (!(x.maxPts >= 0 && x.maxPts <= 1000)) return setSt(st, "Points for €0 must be between 0 and 1,000.", "err");
-        if (!(x.zeroAt >= 1 && x.zeroAt <= 1000000)) return setSt(st, "The amount that gives 0 points must be between €1 and €1,000,000.", "err");
+        if (!(x.maxPts >= 0 && x.maxPts <= 1000)) return setSt(st, "Full points must be between 0 and 1,000.", "err");
+        if (!(x.bestAt >= 0 && x.bestAt <= 1000000)) return setSt(st, "The amount that gives full points must be between €0 and €1,000,000.", "err");
+        if (!(x.zeroAt >= 0 && x.zeroAt <= 1000000)) return setSt(st, "The amount that gives 0 points must be between €0 and €1,000,000.", "err");
+        if (x.zeroAt === x.bestAt) return setSt(st, "The two amounts must be different.", "err");
       }
       if (TYPES[n] === "vote") {
         if (x.options.some((o) => !o)) return setSt(st, "Fill in every option, or remove the empty one.", "err");
@@ -2301,7 +2325,7 @@ h2.alt { letter-spacing: -0.01em; }
       save.disabled = true;
       const ok = await saveSettings((s) => {
         const tt = s.tasks[n]; tt.title = ttl; tt.closed = !open.input.checked; tt.hidden = !show.input.checked;
-        if (TYPES[n] === "amount") { tt.maxPts = Math.round(x.maxPts); tt.zeroAt = x.zeroAt; }
+        if (TYPES[n] === "amount") { tt.maxPts = Math.round(x.maxPts); tt.bestAt = x.bestAt; tt.zeroAt = x.zeroAt; }
         if (TYPES[n] === "vote") { if (x.removed) tt.version = (tt.version || 1) + 1; tt.options = x.options; tt.correct = x.correct; tt.maxPts = Math.round(x.maxPts); tt.kwByOption = x.kwByOption; }
         if (k.keywords) { tt.keywords = k.keywords; tt.kwPoints = Math.round(k.kwPoints); tt.kwMax = Math.round(k.kwMax); }
       }, "Task " + n + " saved.");
