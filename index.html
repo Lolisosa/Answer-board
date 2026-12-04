@@ -1,0 +1,2735 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Answer five tasks as a team, vote, explain your reasoning and race to the top of the scoreboard.">
+<style>
+  :root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  body { margin: 0; }
+  img { max-width: 100%; }
+  [hidden] { display: none !important; }
+</style>
+<title>Answer Board</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Share+Tech+Mono&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: electronics / circuit-board look (single dark theme by design). Start screen for the team name; sticky bar with five LED-coloured tasks; each alternative = one number + a points table; a fixed "first to 500" panel at the bottom with segmented LED meters and a team search. */
+:root {
+  color-scheme: dark;
+  --board: #06110f;
+  --panel: rgba(8, 22, 20, 0.88);
+  --panel-solid: #0a1a18;
+  --fg: #e4fff6;
+  --muted: #86aaa0;
+  --line: rgba(0, 255, 190, 0.22);
+  --trace: #00ffbe;
+  --track: rgba(0, 255, 190, 0.07);
+  --ok: #3dffa8;
+  --warn: #ffab4a;
+  --gold: #ffd23d;
+  --gold-soft: rgba(255, 210, 61, 0.12);
+  --a1: #ff3b5c; --a2: #ffae00; --a3: #19ff8c; --a4: #20c8ff; --a5: #a970ff; --a6: #ff4fd8;
+  --g0: #ff3b5c; --g1: #20c8ff; --g2: #19ff8c; --g3: #ffae00; --g4: #a970ff; --g5: #ff4fd8; --g6: #00ffe1; --g7: #d4ff3a; --g8: #ff7a2f; --g9: #e8f2ff;
+  --on-color: #021210;
+  --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Share Tech Mono", ui-monospace, Consolas, monospace;
+  --meter-h: 170px;
+}
+* { box-sizing: border-box; }
+html, body { min-height: 100%; }
+body {
+  color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+  background: radial-gradient(ellipse 70% 50% at 50% 0%, rgba(0, 255, 190, 0.08), transparent 70%), var(--board);
+  background-attachment: fixed;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--panel-solid); }
+#circuit { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+
+.wrap {
+  max-width: 920px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.led { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 6px currentColor, 0 0 12px currentColor; }
+
+/* Start screen */
+.start { padding-block: 8vh calc(var(--meter-h) + 40px); display: grid; justify-items: center; }
+.start-card {
+  width: 100%; max-width: 460px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 26px 24px 24px; display: grid; gap: 14px; position: relative;
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.6), 0 0 30px rgba(0, 255, 190, 0.10);
+}
+.start-card::before, .start-card::after { content: ""; position: absolute; width: 14px; height: 14px; border: 2px solid var(--trace); }
+.start-card::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+.start-card::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+.start-card h1 { font-family: var(--font-display); font-weight: 700; font-size: 32px; margin: 0; letter-spacing: 0.06em; color: var(--trace); text-shadow: 0 0 14px rgba(0, 255, 190, 0.6); }
+.start-card p { margin: 0; color: var(--muted); }
+.leds { display: flex; gap: 10px; }
+.rules { display: grid; gap: 6px; font-size: 14px; color: var(--muted); padding: 12px 14px; border-radius: 4px; background: var(--gold-soft); border: 1px dashed rgba(255, 210, 61, 0.45); }
+.rules b { color: var(--fg); }
+span.big { font-weight: 600; }
+.swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+.swatch { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(0, 0, 0, 0.6); background: var(--c); cursor: pointer; box-shadow: 0 0 8px var(--c); padding: 0; }
+.swatch:hover { transform: scale(1.08); }
+.swatch[aria-checked="true"] { outline: 3px solid var(--fg); outline-offset: 3px; box-shadow: 0 0 16px var(--c); }
+.swatch:focus-visible { outline: 3px dashed var(--fg); outline-offset: 3px; }
+
+/* Top bar */
+.topbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); backdrop-filter: blur(6px); }
+.topbar-inner { padding-block: 10px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.brand { font-family: var(--font-display); font-weight: 700; font-size: 18px; letter-spacing: 0.08em; white-space: nowrap; color: var(--trace); text-shadow: 0 0 10px rgba(0, 255, 190, 0.55); display: flex; align-items: center; gap: 8px; }
+.brand .led { color: var(--ok); background: var(--ok); }
+.group-chip { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 14px; white-space: nowrap; }
+.linkbtn { background: none; border: 0; padding: 4px 2px; color: var(--muted); font: 500 13px var(--font-body); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.linkbtn:hover { color: var(--fg); }
+.linkbtn:focus-visible { outline: 2px solid var(--trace); outline-offset: 2px; }
+.tabs { display: flex; gap: 8px; overflow-x: auto; min-width: 0; width: 100%; padding-block: 4px; scrollbar-width: thin; }
+.tab {
+  --c: var(--a1);
+  font: 600 14px/1 var(--font-display); letter-spacing: 0.03em; color: var(--fg); text-decoration: none;
+  padding: 9px 12px; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); background: rgba(0, 0, 0, 0.35);
+  white-space: nowrap; display: inline-flex; align-items: center; gap: 8px;
+}
+.tab .led { width: 8px; height: 8px; color: var(--c); background: color-mix(in srgb, var(--c) 35%, #000); box-shadow: none; }
+.tab:hover { border-color: var(--c); }
+.tab:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.tab[aria-current="page"] { border-color: var(--c); box-shadow: 0 0 12px color-mix(in srgb, var(--c) 50%, transparent), inset 0 0 10px color-mix(in srgb, var(--c) 25%, transparent); }
+.tab[aria-current="page"] .led, .tab.answered .led { background: var(--c); box-shadow: 0 0 6px var(--c), 0 0 12px var(--c); }
+.tab .pts { font: 13px var(--font-mono); color: var(--c); }
+
+main.wrap { padding-block: 28px calc(var(--meter-h) + 40px); display: grid; gap: 18px; }
+.notice { padding: 12px 14px; border-radius: 4px; background: var(--panel); font-size: 14px; border: 1px solid var(--line); border-left: 4px solid var(--warn); }
+.alt-head { display: flex; align-items: center; gap: 16px; }
+.chip {
+  width: 52px; height: 52px; flex: none; display: grid; place-items: center; position: relative;
+  font: 700 22px var(--font-mono); color: var(--alt);
+  background: #0b0f0e; border: 2px solid var(--alt); border-radius: 4px;
+  box-shadow: 0 0 16px color-mix(in srgb, var(--alt) 45%, transparent), inset 0 0 10px color-mix(in srgb, var(--alt) 25%, transparent);
+  text-shadow: 0 0 8px var(--alt);
+}
+.chip::before, .chip::after {
+  content: ""; position: absolute; top: 8px; bottom: 8px; width: 6px;
+  background: repeating-linear-gradient(180deg, var(--muted) 0 3px, transparent 3px 8px);
+}
+.chip::before { left: -9px; } .chip::after { right: -9px; }
+h2.alt { font-family: var(--font-display); font-size: 28px; font-weight: 700; margin: 0; letter-spacing: 0.04em; }
+.hint { color: var(--muted); font-size: 14px; margin: 0; }
+
+/* Forms */
+.card { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--alt, var(--trace)); border-radius: 4px; padding: 20px; display: grid; gap: 12px; }
+label.big { font-weight: 600; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; }
+.field {
+  flex: 1 1 200px; min-width: 0; font: 26px var(--font-mono); padding: 8px 12px; letter-spacing: 0.06em;
+  border: 1px solid var(--line); border-radius: 4px; background: #020807; color: var(--ok);
+  text-shadow: 0 0 8px rgba(61, 255, 168, 0.6);
+}
+.field::placeholder { color: rgba(134, 170, 160, 0.45); text-shadow: none; }
+.field.text { font: 500 17px var(--font-body); color: var(--fg); text-shadow: none; letter-spacing: 0; }
+.field:focus-visible { outline: none; border-color: var(--alt, var(--trace)); box-shadow: 0 0 10px color-mix(in srgb, var(--alt, var(--trace)) 55%, transparent); }
+.btn { font: 700 15px var(--font-display); letter-spacing: 0.05em; text-transform: uppercase; padding: 11px 22px; border-radius: 4px; border: 0; background: var(--alt, var(--trace)); color: var(--on-color); cursor: pointer; box-shadow: 0 0 14px color-mix(in srgb, var(--alt, var(--trace)) 55%, transparent); }
+.btn:hover { filter: brightness(1.1); }
+.btn:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--line); box-shadow: none; }
+.status { font-size: 13px; color: var(--muted); min-height: 1.5em; margin: 0; }
+.status.err { color: var(--warn); }
+
+/* Results */
+.results { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; min-width: 0; overflow: hidden; }
+.results-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 16px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--alt) 9%, transparent); }
+.results-head h3 { font-family: var(--font-display); font-size: 15px; letter-spacing: 0.1em; margin: 0; text-transform: uppercase; }
+.mine { font-size: 14px; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mine b { color: var(--fg); font-family: var(--font-mono); font-weight: 400; font-size: 16px; }
+.ptchip { font: 14px var(--font-mono); padding: 2px 8px; border-radius: 3px; background: var(--alt); color: var(--on-color); }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); font-weight: 600; padding: 10px 16px 8px; }
+td { padding: 10px 16px; border-top: 1px solid var(--line); vertical-align: middle; }
+td.grp { font-weight: 600; white-space: nowrap; }
+td.grp .in { display: flex; align-items: center; gap: 8px; max-width: 200px; }
+td.grp .nm { overflow: hidden; text-overflow: ellipsis; }
+td.val, th.val, td.pt, th.pt { text-align: right; font-family: var(--font-mono); font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; width: 1%; }
+td.val { color: var(--muted); }
+td.barcell { width: 55%; min-width: 140px; }
+.seg { height: 14px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.seg > span {
+  display: block; height: 100%;
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 10px);
+          mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 10px);
+  filter: drop-shadow(0 0 4px currentColor);
+}
+tr.me td { background: color-mix(in srgb, var(--alt) 10%, transparent); }
+.you { font-size: 11px; font-weight: 700; color: var(--on-color); background: var(--trace); padding: 1px 7px; border-radius: 3px; }
+.chart-area { --chart-h: 310px; display: flex; gap: 4px; padding: 18px 16px 14px 8px; }
+.yaxis { flex: none; width: 70px; position: relative; height: var(--chart-h); }
+.yaxis span { position: absolute; right: 2px; transform: translateY(50%); font: 13px var(--font-mono); color: var(--muted); white-space: nowrap; }
+.yaxis span.zero { color: var(--trace); }
+.chart-scroll {
+  overflow-x: auto; overflow-y: hidden; flex: 1; min-width: 0; padding-bottom: 6px;
+  scrollbar-width: auto; scrollbar-color: var(--trace) var(--track);
+  -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; cursor: grab;
+}
+.chart-scroll.dragging { cursor: grabbing; user-select: none; }
+.chart-scroll:focus-visible { outline: 2px solid var(--trace); outline-offset: 2px; }
+.chart-scroll::-webkit-scrollbar { height: 12px; }
+.chart-scroll::-webkit-scrollbar-track { background: var(--track); border-radius: 6px; }
+.chart-scroll::-webkit-scrollbar-thumb { background: var(--trace); border-radius: 6px; border: 2px solid var(--panel-solid); }
+.chart-nav { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 0 16px 16px; color: var(--muted); font-size: 13px; }
+.navbtn {
+  width: 40px; height: 34px; border-radius: 4px; border: 1px solid var(--trace); background: rgba(0, 0, 0, 0.35);
+  color: var(--trace); font-size: 14px; cursor: pointer; box-shadow: 0 0 8px rgba(0, 255, 190, 0.25);
+}
+.navbtn:hover { background: rgba(0, 255, 190, 0.12); }
+.navbtn:disabled { opacity: 0.3; cursor: default; box-shadow: none; }
+.navbtn:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.chart { position: relative; display: flex; align-items: flex-end; gap: 14px; height: var(--chart-h); width: max-content; min-width: 100%; padding: 0 10px; }
+.gline { position: absolute; left: 0; right: 0; height: 1px; background: rgba(0, 255, 190, 0.16); pointer-events: none; }
+.gline.zero { background: var(--trace); box-shadow: 0 0 6px var(--trace); }
+.col { flex: none; width: 74px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 100%; position: relative; padding-bottom: 54px; z-index: 1; }
+.col .amt { font: 17px var(--font-mono); white-space: nowrap; text-shadow: 0 0 8px currentColor; }
+.col .pillar {
+  width: 42px; min-height: 4px; border-radius: 2px 2px 0 0;
+  -webkit-mask: repeating-linear-gradient(0deg, #000 0 8px, transparent 8px 11px);
+          mask: repeating-linear-gradient(0deg, #000 0 8px, transparent 8px 11px);
+  filter: drop-shadow(0 0 6px currentColor);
+}
+.col .lbl { position: absolute; bottom: 0; left: -4px; right: -4px; display: grid; justify-items: center; gap: 3px; }
+.col .lbl .nm { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.col .lbl .p { font: 12px var(--font-mono); padding: 0 6px; border-radius: 3px; border: 1px solid currentColor; }
+.col.me .pillar { outline: 2px solid var(--fg); outline-offset: 3px; }
+.col.me .lbl .nm { text-decoration: underline; text-underline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) { .col .pillar { transition: height 0.5s steps(14, end); } }
+/* ---------- Teacher (admin) panel ---------- */
+.status.ok { color: var(--ok); }
+.announce { padding: 12px 16px; border-radius: 6px; background: var(--gold-soft); border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; }
+.card.closed-note { border-left-color: var(--warn); display: block; color: var(--fg); }
+.card.closed-note .linkbtn { margin-left: 4px; }
+.admin-link { color: var(--gold); }
+.admin-badge { font: 600 11px var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-color); background: var(--gold); padding: 2px 8px; border-radius: 3px; margin-left: 4px; text-shadow: none; }
+.admin-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.btn.small { padding: 7px 12px; font-size: 13px; }
+.btn.danger { background: var(--warn); }
+.admin-main { padding-block: 24px 60px; display: grid; gap: 16px; }
+.admin-tabs .tab { --c: var(--gold); cursor: pointer; }
+.apane { display: grid; gap: 16px; min-width: 0; }
+.acard { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 18px; display: grid; gap: 12px; min-width: 0; }
+.acard h3 { margin: 0; font: 600 16px var(--font-body); }
+.sub { color: var(--muted); font-size: 14px; margin: 0; }
+.notice.ok { border-left-color: var(--ok); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; min-width: 0; }
+.tile .k { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.tile .v { font: 500 28px var(--font-mono); font-variant-numeric: tabular-nums; }
+.tile .s { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.trow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.acard > .trow:nth-of-type(1) { border-top: 0; }
+.trow .tname { font-weight: 600; overflow-wrap: anywhere; }
+.trow .tname small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+.trow .tbar { grid-column: 1 / -1; height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; }
+.trow .tbar span { display: block; height: 100%; background: var(--trace); }
+.pills { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.pills.left { justify-content: flex-start; }
+.pill { font: 600 12px var(--font-body); padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
+.pill.on { border-color: var(--ok); color: var(--ok); }
+.pill.off { border-color: var(--warn); color: var(--warn); }
+.pill:hover { background: rgba(255, 255, 255, 0.04); }
+.pill:focus-visible, .mini:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.activity { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.activity li { display: flex; gap: 10px; align-items: baseline; font-size: 14px; flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; }
+.activity .when { font: 12px var(--font-mono); color: var(--muted); min-width: 70px; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+table.atable { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 820px; }
+.atable th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.atable td { padding: 9px 12px; border-top: 1px solid var(--line); vertical-align: middle; }
+.atable th.num, .atable td.num { text-align: right; font-family: var(--font-mono); }
+.atable tr.editing td { background: rgba(255, 255, 255, 0.04); }
+.atable .tw { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.atable .tw small { font-weight: 400; color: var(--warn); font-size: 12px; }
+.atable .cell { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atable .cell.empty { color: var(--muted); }
+.atable .acts { white-space: nowrap; display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.mini { font: 600 12px var(--font-body); padding: 5px 9px; border-radius: 4px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
+.mini:hover { background: rgba(255, 255, 255, 0.05); }
+.mini.danger { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
+.mini:disabled { opacity: 0.4; cursor: default; }
+.field.sm { font: 500 15px var(--font-body); padding: 8px 10px; color: var(--fg); text-shadow: none; letter-spacing: 0; width: 100%; }
+.field.sm.mono { font: 12px/1.5 var(--font-mono); }
+select.field.sm { appearance: auto; }
+textarea.field.sm { resize: vertical; }
+.fgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.fl { display: grid; gap: 6px; font-size: 13px; color: var(--muted); min-width: 0; align-content: start; }
+.fl > span { font-weight: 600; color: var(--fg); font-size: 14px; }
+.check { display: flex; gap: 10px; align-items: center; font-size: 15px; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--trace); flex: none; }
+.optlist { display: grid; gap: 8px; }
+.optrow { display: flex; gap: 8px; align-items: center; }
+.optrow .field { flex: 1; }
+.optbox { display: grid; gap: 6px; padding: 10px; border: 1px dashed var(--line); border-radius: 4px; }
+.kwopt { font-size: 14px !important; }
+.acard.editor { border-color: var(--gold); }
+.etask { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+.etask > b { font-size: 14px; overflow-wrap: anywhere; }
+.danger-zone { border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); }
+.flash { min-height: 1.4em; font-weight: 500; }
+@media (max-width: 560px) {
+  .admin-actions { margin-left: 0; }
+  .trow { grid-template-columns: minmax(0, 1fr); }
+  .pills { justify-content: flex-start; }
+}
+/* Task 5: written answers pinned to a board */
+.why.long { min-height: 150px; }
+.board { position: relative; margin: 22px 16px 18px; padding: 30px 18px 22px; border-radius: 6px; background: #1b2729; border: 1px solid var(--line); display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px; }
+.board::before { content: ""; position: absolute; top: -11px; left: 50%; transform: translateX(-50%); width: 110px; height: 22px; border-radius: 6px; background: #3b4a4c; border: 1px solid var(--line); }
+.note { position: relative; text-align: left; cursor: help; border: 0; border-top: 4px solid var(--tc); border-radius: 3px; padding: 14px 12px 12px; background: #eef1ec; color: #1b2422; font: 600 14px var(--font-body); transform: rotate(var(--tilt, 0deg)); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35); display: grid; align-content: start; gap: 4px; min-height: 78px; overflow-wrap: anywhere; }
+.note:hover, .note:focus-visible, .note.open { transform: rotate(0deg) translateY(-2px); outline: 2px solid var(--tc); outline-offset: 2px; }
+.note .pin { position: absolute; top: -7px; left: 50%; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--tc); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+.note .meta { font: 12px var(--font-mono); color: #5d6b67; font-weight: 400; }
+.note .you { justify-self: start; font: 600 11px var(--font-body); color: #eef1ec; background: #1b2422; padding: 1px 6px; border-radius: 3px; }
+.board .none { color: var(--muted); font-size: 14px; }
+.tip.long { max-width: min(460px, calc(100vw - 16px)); }
+.tip span { white-space: pre-wrap; }
+@media (prefers-reduced-motion: no-preference) { .note { transition: transform 0.15s ease; } }
+/* Task 2: standing vote bars */
+.vlist { grid-template-columns: minmax(0, 1fr); }   /* let the vote chart scroll instead of being cut off on phones */
+.chart-area { min-width: 0; }
+.chart-area.vote .col { width: 172px; }
+.chart-area.vote .col .lbl .nm { white-space: normal; text-align: center; line-height: 1.25; }
+.vstack { width: 46px; display: flex; flex-direction: column-reverse; gap: 3px; min-height: 3px; }
+.vblock { width: 100%; border-radius: 2px; box-shadow: 0 0 6px currentColor; }
+.vnames { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 6px; }
+.vnames .tchip { white-space: nowrap; max-width: 168px; overflow: hidden; text-overflow: ellipsis; }
+.vblock.mine { outline: 1px solid var(--fg); }
+.vlegend { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 16px 0; }/* Vote task */
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.opt { text-align: left; font: 600 15px var(--font-body); color: var(--fg); background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px; cursor: pointer; display: flex; align-items: center; gap: 10px; }
+.opt:hover { border-color: var(--alt); }
+.opt .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--alt); flex: none; }
+.opt[aria-checked="true"] { border-color: var(--alt); box-shadow: 0 0 12px color-mix(in srgb, var(--alt) 45%, transparent), inset 0 0 10px color-mix(in srgb, var(--alt) 18%, transparent); }
+.opt[aria-checked="true"] .dot { background: var(--alt); box-shadow: 0 0 8px var(--alt); }
+.opt:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.why { min-height: 80px; resize: vertical; font: 400 15px/1.5 var(--font-body) !important; }
+.req { font-weight: 400; font-size: 13px; color: var(--muted); }
+.vhint { padding: 12px 16px 0; }
+.vlist { display: grid; gap: 18px; padding: 14px 16px 18px; }
+.vrow { display: grid; gap: 8px; }
+.vhead { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-weight: 600; }
+.vhead .cnt { font: 15px var(--font-mono); color: var(--muted); }
+.vhead .yours { color: var(--alt); font-weight: 500; font-size: 13px; margin-left: 8px; }
+.vbar { height: 16px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.vbar > span { display: block; height: 100%; background: var(--alt); color: var(--alt);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 11px); mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 11px);
+  filter: drop-shadow(0 0 5px currentColor); }
+.tchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tchip { display: inline-flex; align-items: center; gap: 6px; font: 600 13px var(--font-body); color: var(--fg); background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; cursor: help; }
+.tchip:hover, .tchip:focus-visible, .tchip.open { border-color: var(--trace); box-shadow: 0 0 8px rgba(0, 255, 190, 0.35); outline: none; }
+.tchip.me { border-color: var(--fg); }
+.tchip .led { width: 8px; height: 8px; }
+.tchips .none { color: var(--muted); font-size: 13px; }
+.tip { position: fixed; z-index: 40; max-width: min(320px, calc(100vw - 16px)); background: #031210; border: 1px solid var(--trace); border-radius: 4px; padding: 10px 12px; box-shadow: 0 0 18px rgba(0, 255, 190, 0.25); display: grid; gap: 4px; font-size: 14px; pointer-events: none; }
+.tip b { color: var(--trace); font-family: var(--font-display); letter-spacing: 0.04em; }
+.tip span { color: var(--fg); overflow-wrap: anywhere; }
+.empty { padding: 12px 16px 18px; color: var(--muted); font-size: 14px; margin: 0; border-top: 1px solid var(--line); }
+
+/* Score panel (always visible) */
+.meter {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 6;
+  background: var(--panel-solid); border-top: 1px solid var(--trace);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  box-shadow: 0 -2px 18px rgba(0, 255, 190, 0.18);
+}
+.meter-inner { padding-block: 10px 12px; display: grid; gap: 8px; }
+.meter-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.meter-title { font: 700 14px var(--font-display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--trace); }
+.meter-title span { color: var(--gold); text-shadow: 0 0 8px var(--gold); font-family: var(--font-mono); font-size: 17px; }
+.search { margin-left: auto; position: relative; flex: 0 1 230px; min-width: 0; }
+.search input {
+  width: 100%; font: 15px var(--font-mono); padding: 6px 10px 6px 32px; border-radius: 4px;
+  border: 1px solid var(--line); background: #020807; color: var(--fg);
+}
+.search input::placeholder { color: rgba(134, 170, 160, 0.6); }
+.search input:focus-visible { outline: none; border-color: var(--trace); box-shadow: 0 0 8px rgba(0, 255, 190, 0.5); }
+.search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--muted); pointer-events: none; }
+.lane { display: grid; grid-template-columns: 240px minmax(0, 1fr) 76px; align-items: center; gap: 12px; }
+.lane .who { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; font-size: 14px; }
+.lane .who .nm { white-space: nowrap; }
+.lane .tag { font: 600 10px var(--font-display); text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); border: 1px solid var(--line); padding: 0 5px; border-radius: 3px; flex: none; }
+.lane .crown { flex: none; display: inline-grid; }
+.lane .crown svg { width: 22px; height: 15px; filter: drop-shadow(0 0 4px var(--gold)); }
+.track { position: relative; height: 16px; border-radius: 2px; background: var(--track); border: 1px solid var(--line); overflow: hidden; }
+.track .fill {
+  position: absolute; left: 0; top: 2px; bottom: 2px;
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 11px);
+          mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 11px);
+  filter: drop-shadow(0 0 5px currentColor);
+}
+.track .ticks { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 5 - 1px), rgba(255, 255, 255, 0.18) calc(100% / 5 - 1px) calc(100% / 5)); pointer-events: none; }
+.lane .score { text-align: right; font: 19px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 0 8px currentColor; }
+.lane .score small { color: var(--muted); font-size: 12px; text-shadow: none; }
+.lane.me .who .nm { text-decoration: underline; text-underline-offset: 3px; }
+.lane-empty { color: var(--muted); font-size: 13px; }
+#lanes {
+  position: relative; display: grid; gap: 6px; max-height: 58px; overflow-y: auto; overscroll-behavior: contain;
+  padding: 2px 8px 2px 2px; scrollbar-width: thin; scrollbar-color: var(--trace) var(--track);
+}
+#lanes::-webkit-scrollbar { width: 8px; }
+#lanes::-webkit-scrollbar-track { background: var(--track); border-radius: 4px; }
+#lanes::-webkit-scrollbar-thumb { background: var(--trace); border-radius: 4px; }
+.lane.hit { background: rgba(0, 255, 190, 0.10); outline: 1px solid var(--trace); border-radius: 4px; }
+.me-sum { font: 14px var(--font-mono); color: var(--muted); white-space: nowrap; }
+.me-sum b { color: var(--fg); font-weight: 400; }
+.winner-banner { display: none; }
+.winner-banner.show { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 4px; background: var(--gold-soft); border: 1px solid var(--gold); font-weight: 600; box-shadow: 0 0 18px rgba(255, 210, 61, 0.3); }
+.winner-banner svg { width: 28px; height: 20px; flex: none; }
+@media (max-width: 560px) {
+  .lane { grid-template-columns: 150px minmax(0, 1fr) 50px; gap: 8px; }
+  .lane .who { font-size: 13px; }
+  .search { flex-basis: 100%; margin-left: 0; }
+  .lane .tag { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .seg > span, .track .fill { transition: width 0.5s steps(12, end); }
+  .brand .led { animation: blink 1.6s steps(2, start) infinite; }
+  @keyframes blink { 50% { opacity: 0.25; } }
+}
+</style>
+
+<style>
+/* Calm, professional pass: softer colours, far less glow, plainer type. */
+:root {
+  --board: #0b1416;
+  --panel: rgba(16, 26, 29, 0.94);
+  --panel-solid: #111c1f;
+  --fg: #e7eeec;
+  --muted: #8fa29d;
+  --line: rgba(160, 200, 190, 0.16);
+  --trace: #4fc9a8;
+  --track: rgba(255, 255, 255, 0.06);
+  --ok: #5cc596; --warn: #e3a35e; --gold: #e6c25c; --gold-soft: rgba(230, 194, 92, 0.10);
+  --a1: #e06c7d; --a2: #dba64f; --a3: #53c08f; --a4: #5aa2dc; --a5: #9a86dc; --a6: #cf7fb6;
+  --g0: #e06c7d; --g1: #5aa2dc; --g2: #53c08f; --g3: #dba64f; --g4: #9a86dc; --g5: #cf7fb6; --g6: #4cb9c2; --g7: #a9c25f; --g8: #df8c55; --g9: #c8d2da;
+  --on-color: #0c1416;
+  --font-display: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+body { background: var(--board); }
+.brand, .start-card h1 { text-shadow: none; color: var(--fg); letter-spacing: 0.02em; }
+.brand .led { box-shadow: none; animation: none; }
+.led { box-shadow: 0 0 3px currentColor; }
+.tab { background: transparent; }
+.tab:hover { box-shadow: none; background: rgba(255, 255, 255, 0.04); }
+.tab[aria-current="page"] { box-shadow: inset 0 -2px 0 var(--c); background: rgba(255, 255, 255, 0.05); }
+.tab .pts { color: var(--muted); }
+.chip { box-shadow: none; text-shadow: none; background: transparent; }
+.chip::before, .chip::after { opacity: 0.5; }
+.btn { box-shadow: none; }
+.field { text-shadow: none; color: var(--fg); background: rgba(0, 0, 0, 0.25); }
+.field:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--alt, var(--trace)) 22%, transparent); }
+.seg > span, .col .pillar, .track .fill, .vbar > span { filter: none; }
+.col .amt, .lane .score { text-shadow: none; }
+.gline { background: rgba(255, 255, 255, 0.07); }
+.gline.zero { box-shadow: none; background: rgba(255, 255, 255, 0.25); }
+.meter { box-shadow: none; border-top: 1px solid var(--line); }
+.meter-title { color: var(--fg); }
+.meter-title span { text-shadow: none; }
+.lane .crown svg { filter: none; }
+.swatch, .swatch[aria-checked="true"] { box-shadow: none; }
+.vblock { box-shadow: none; }
+.opt[aria-checked="true"] { box-shadow: inset 0 0 0 1px var(--alt); }
+.opt[aria-checked="true"] .dot { box-shadow: none; }
+.tchip:hover, .tchip:focus-visible, .tchip.open { box-shadow: none; border-color: var(--muted); }
+.tip { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); background: #0f1a1d; border-color: var(--line); }
+.tip b { color: var(--fg); font-family: var(--font-body); letter-spacing: 0; }
+.winner-banner.show { box-shadow: none; }
+.start-card { box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35); }
+.start-card::before, .start-card::after { border-color: var(--line); }
+.navbtn { box-shadow: none; color: var(--fg); border-color: var(--line); }
+.search input:focus-visible { box-shadow: none; }
+.results-head h3, .meter-title { letter-spacing: 0.06em; }
+h2.alt { letter-spacing: -0.01em; }
+.notice { background: rgba(255, 255, 255, 0.03); }
+.start-card .btn { background: var(--trace); }
+.col .lbl .p { white-space: nowrap; }
+@media (max-width: 560px) {
+  #showMe { display: none; }   /* the summary already shows your rank */
+  .meter-top { gap: 8px; }
+  .me-sum { font-size: 12px; }
+  .search { flex: 1 1 100%; }
+  .search input { padding-top: 5px; padding-bottom: 5px; }
+  .meter-inner { padding-block: 8px 8px; gap: 6px; }
+}
+</style>
+
+</head>
+<body>
+<canvas id="circuit" aria-hidden="true"></canvas>
+<canvas id="confetti" aria-hidden="true" style="position:fixed;inset:0;width:100%;height:100%;z-index:50;pointer-events:none" hidden></canvas>
+
+<!-- Lock screen -->
+<section class="wrap start" id="lockView">
+  <form class="start-card" id="lockForm" autocomplete="off">
+    <div class="leds" aria-hidden="true">
+      <span class="led" style="background:var(--a1);color:var(--a1)"></span><span class="led" style="background:var(--a2);color:var(--a2)"></span><span class="led" style="background:var(--a3);color:var(--a3)"></span><span class="led" style="background:var(--a4);color:var(--a4)"></span><span class="led" style="background:var(--a5);color:var(--a5)"></span>
+    </div>
+    <h1>ANSWER BOARD</h1>
+    <p>Enter the password to get in.</p>
+    <label class="big" for="lockInput">Password</label>
+    <input class="field" id="lockInput" type="password" inputmode="numeric" maxlength="20" autocomplete="off">
+    <button class="btn" id="lockBtn" type="submit">Unlock</button>
+    <p class="status" id="lockStatus" aria-live="polite"></p>
+  </form>
+</section>
+
+<!-- Start: team name -->
+<section class="wrap start" id="startView" hidden>
+  <form class="start-card" id="groupForm" autocomplete="off">
+    <div class="leds" aria-hidden="true">
+      <span class="led" style="background:var(--a1);color:var(--a1)"></span><span class="led" style="background:var(--a2);color:var(--a2)"></span><span class="led" style="background:var(--a3);color:var(--a3)"></span><span class="led" style="background:var(--a4);color:var(--a4)"></span><span class="led" style="background:var(--a5);color:var(--a5)"></span>
+    </div>
+    <h1>ANSWER BOARD</h1>
+    <p>Enter your team name to connect.</p>
+    <div class="rules" id="rulesBox">
+      <div><b>€0</b> is the best answer and gives <b>100 points</b>.</div>
+      <div>The higher the amount, the fewer the points. <b>€1,000 or more gives 0 points.</b></div>
+      <div>Tasks 2, 3 and 4 are votes: pick one option and <b>explain why</b> (no points for now).</div>
+      <div>Task 5 is a <b>written answer</b> that you pin to a board for the other teams to read.</div>
+      <div>Five tasks, max 500 points. <b>First to 500 wins.</b></div>
+    </div>
+    <label class="big" for="groupInput">Team name</label>
+    <input class="field text" id="groupInput" maxlength="40" placeholder="Team 3">
+    <span class="big" id="colorLabel">Team color</span>
+    <div class="swatches" id="swatches" role="radiogroup" aria-labelledby="colorLabel"></div>
+    <button class="btn" id="groupBtn" type="submit">Connect</button>
+    <button class="linkbtn" id="startToAdmin" type="button" hidden>Back to the admin panel</button>
+    <p class="status" id="groupStatus" aria-live="polite"></p>
+  </form>
+</section>
+
+<!-- Main app -->
+<div id="appView" hidden>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand"><span class="led" aria-hidden="true"></span>ANSWER BOARD</div>
+      <div class="group-chip"><span class="led" id="groupDot"></span><strong id="groupName"></strong> <button class="linkbtn" id="changeGroup" type="button">Change team</button> <button class="linkbtn admin-link" id="toAdmin" type="button" hidden>Admin</button></div>
+      <nav class="tabs" id="tabs" aria-label="Tasks"></nav>
+    </div>
+  </header>
+
+  <main class="wrap" id="main">
+    <div class="announce" id="announce" role="status" hidden></div>
+    <div class="notice" id="notice" hidden></div>
+    <div class="winner-banner" id="winnerBanner" role="status"></div>
+    <div class="alt-head">
+      <div class="chip" id="altBadge">1</div>
+      <div>
+        <h2 class="alt" id="altTitle">How low can the price of heating go?</h2>
+        <p class="hint" id="hintLine">€0 gives 100 points. €1,000 or more gives 0 points.</p>
+      </div>
+    </div>
+
+    <div class="card closed-note" id="closedNote" role="status" hidden></div>
+    <div class="card closed-note" id="hiddenNote" role="status" hidden></div>
+
+    <form class="card" id="answerForm" autocomplete="off">
+      <label class="big" for="answerInput" id="answerLabel">Your answer to task 1 (€)</label>
+      <div class="row">
+        <input class="field" id="answerInput" inputmode="decimal" maxlength="20" placeholder="530">
+        <button class="btn" id="sendBtn" type="submit">Submit answer</button>
+        <button class="btn ghost" id="cancelBtn" type="button" hidden>Cancel</button>
+      </div>
+      <p class="status" id="answerStatus" aria-live="polite"></p>
+    </form>
+
+    <form class="card" id="voteForm" autocomplete="off" hidden>
+      <span class="big" id="voteLegend">Your team's vote</span>
+      <div class="opts" id="voteOptions" role="radiogroup" aria-labelledby="voteLegend"></div>
+      <label class="big" for="voteWhy">Why? <span class="req">Required. Other teams can read it.</span></label>
+      <textarea class="field text why" id="voteWhy" maxlength="240" rows="3" placeholder="Explain your choice"></textarea>
+      <div class="row">
+        <button class="btn" id="voteSend" type="submit">Submit vote</button>
+        <button class="btn ghost" id="voteCancel" type="button" hidden>Cancel</button>
+      </div>
+      <p class="status" id="voteStatus" aria-live="polite"></p>
+    </form>
+
+    <section class="results" id="voteResults" hidden aria-labelledby="voteResTitle">
+      <div class="results-head">
+        <h3 id="voteResTitle">All teams' votes</h3>
+        <div class="mine">Your vote: <b id="myVote"></b> <span class="ptchip" id="myVotePts"></span> <button class="linkbtn" id="voteEdit" type="button">Change vote</button></div>
+      </div>
+      <p class="hint vhint">Each block is one team's vote. Hover over a team name under the bars (or tap it) to read why they voted that way.</p>
+      <div class="vlist" id="voteList"></div>
+    </section>
+
+    <form class="card" id="textForm" autocomplete="off" hidden>
+      <label class="big" for="textAnswer">Your team's answer <span class="req">Other teams can read it.</span></label>
+      <textarea class="field text why long" id="textAnswer" maxlength="1000" rows="7" placeholder="Explain your reasoning and show your numbers"></textarea>
+      <span class="req" id="textCount">0 / 1000</span>
+      <div class="row">
+        <button class="btn" id="textSend" type="submit">Pin answer</button>
+        <button class="btn ghost" id="textCancel" type="button" hidden>Cancel</button>
+      </div>
+      <p class="status" id="textStatus" aria-live="polite"></p>
+    </form>
+
+    <section class="results" id="textResults" hidden aria-labelledby="textResTitle">
+      <div class="results-head">
+        <h3 id="textResTitle">Answer board</h3>
+        <div class="mine"><span id="textCountAll"></span> <button class="linkbtn" id="textEdit" type="button">Change answer</button></div>
+      </div>
+      <p class="hint vhint">Hover over a team's note (or tap it) to read their answer.</p>
+      <div class="board" id="textBoard"></div>
+    </section>
+
+    <section class="results" id="results" hidden aria-labelledby="resTitle">
+      <div class="results-head">
+        <h3 id="resTitle">All teams' answers</h3>
+        <div class="mine">Your answer: <b id="mineVal"></b> <span class="ptchip" id="minePts"></span> <button class="linkbtn" id="editBtn" type="button">Change answer</button></div>
+      </div>
+      <div class="chart-area" id="chartArea">
+        <div class="yaxis" id="yaxis" aria-hidden="true"></div>
+        <div class="chart-scroll" id="chartScroll" tabindex="0" aria-label="Bars, scroll sideways for more teams">
+          <div class="chart" id="chart" role="list" aria-label="Teams' answers as bars"></div>
+        </div>
+      </div>
+      <div class="chart-nav" id="chartNav" hidden>
+        <button class="navbtn" id="navLeft" type="button" aria-label="Scroll left">&#9664;</button>
+        <span id="navInfo">Scroll right for more teams</span>
+        <button class="navbtn" id="navRight" type="button" aria-label="Scroll right">&#9654;</button>
+      </div>
+      <p class="empty" id="resEmpty" hidden>No other teams have answered yet. The chart fills up as they answer.</p>
+    </section>
+  </main>
+</div>
+
+<!-- Teacher (admin) panel -->
+<section id="adminView" hidden>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand"><span class="led" aria-hidden="true"></span>ANSWER BOARD <span class="admin-badge">Admin</span></div>
+      <div class="admin-actions">
+        <button class="btn ghost small" id="adminToStudent" type="button">Student view</button>
+        <button class="btn ghost small" id="adminLock" type="button">Lock</button>
+      </div>
+      <nav class="tabs admin-tabs" id="adminTabs" aria-label="Admin sections">
+        <button class="tab" type="button" data-pane="overview">Overview</button>
+        <button class="tab" type="button" data-pane="teams">Teams &amp; answers</button>
+        <button class="tab" type="button" data-pane="tasks">Tasks</button>
+        <button class="tab" type="button" data-pane="game">Game &amp; passwords</button>
+        <button class="tab" type="button" data-pane="data">Export &amp; reset</button>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap admin-main">
+    <div class="notice" id="adminAuth" hidden></div>
+    <form class="acard" id="adminSignIn" hidden>
+      <h3>Teacher sign-in</h3>
+      <p class="sub">Sign in with the teacher account you created in Supabase. Only that account can save changes.</p>
+      <div class="fgrid">
+        <label class="fl"><span>Email</span><input class="field sm" id="adminEmail" type="email" autocomplete="username"></label>
+        <label class="fl"><span>Password</span><input class="field sm" id="adminPw" type="password" autocomplete="current-password"></label>
+      </div>
+      <div class="row"><button class="btn" type="submit">Sign in</button></div>
+      <p class="status" id="adminSignInStatus" aria-live="polite"></p>
+    </form>
+    <div><button class="linkbtn" id="adminSignOut" type="button" hidden>Sign out of the teacher account</button></div>
+    <p class="status flash" id="adminFlash" aria-live="polite"></p>
+    <div class="apane" id="pane-overview"></div>
+    <div class="apane" id="pane-teams" hidden></div>
+    <div class="apane" id="pane-tasks" hidden></div>
+    <div class="apane" id="pane-game" hidden></div>
+    <div class="apane" id="pane-data" hidden></div>
+  </main>
+</section>
+
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<!-- Score panel -->
+<footer class="meter" id="meter" aria-label="Scoreboard" hidden>
+  <div class="wrap meter-inner">
+    <div class="meter-top">
+      <div class="meter-title">First to <span id="goalNum">500</span></div>
+      <span class="me-sum" id="meSummary"></span>
+      <button class="linkbtn" id="showMe" type="button" hidden>Show my team</button>
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <input id="teamSearch" type="search" list="teamList" placeholder="Search team" aria-label="Search for a team">
+        <datalist id="teamList"></datalist>
+      </div>
+    </div>
+    <div id="lanes"></div>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+// Connects the page to Supabase.
+// The page asks for `window.claude.use("db")` and `window.claude.use("user")`; this small adapter
+// answers with one Supabase table ("board") and an anonymous sign-in, so every device gets its own id
+// and can only change its own row (enforced by the security rules in supabase-setup.sql).
+(function () {
+  const cfg = window.ANSWER_BOARD_SUPABASE || {};
+  const configured = !!(window.supabase && cfg.url && cfg.anonKey && !/PASTE/.test(cfg.url + cfg.anonKey));
+  window.ANSWER_BOARD_CONFIGURED = configured;
+  if (!configured) { window.claude = { use: async () => null }; return; }
+
+  const sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
+  const TABLE = "board";
+
+  async function anonymous() {
+    const r = await sb.auth.signInAnonymously();
+    return r.error || !r.data || !r.data.session ? null : r.data.session.user.id;
+  }
+  const ready = (async () => {
+    try {
+      const { data } = await sb.auth.getSession();
+      if (data && data.session) return data.session.user.id;
+    } catch (e) {}
+    // a short network hiccup shouldn't lock a student out: try a few times
+    for (const wait of [0, 1500, 4000]) {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      try { const id = await anonymous(); if (id) return id; } catch (e) {}
+    }
+    return null;
+  })();
+
+  // ---- a small local copy of the table, kept up to date with realtime + a regular refresh ----
+  const rows = { answers: new Map(), config: new Map() };   // col -> id -> { data, at }
+  const loaded = { answers: false, config: false };
+  const colListeners = { answers: new Set(), config: new Set() };
+  const docListeners = new Map();                          // "col/id" -> Set
+  let fetching = null;
+
+  function docSnap(col, id) {
+    const r = rows[col].get(id);
+    return { id, exists: !!r, data: () => (r ? JSON.parse(JSON.stringify(r.data)) : undefined), metadata: { fromCache: false } };
+  }
+  function colSnap(col) {
+    const docs = [...rows[col].keys()].map((id) => docSnap(col, id));
+    return { docs, size: docs.length, empty: !docs.length, metadata: { fromCache: false } };
+  }
+  function notify(col, ids) {
+    if (!loaded[col]) return;
+    for (const l of colListeners[col]) { try { l.next(colSnap(col)); } catch (e) { console.error(e); } }
+    for (const id of ids || [...rows[col].keys()]) {
+      const set = docListeners.get(col + "/" + id);
+      if (set) for (const l of set) { try { l.next(docSnap(col, id)); } catch (e) { console.error(e); } }
+    }
+  }
+  function notifyAllDocs(col) {
+    for (const [key, set] of docListeners) {
+      if (!key.startsWith(col + "/")) continue;
+      const id = key.slice(col.length + 1);
+      for (const l of set) { try { l.next(docSnap(col, id)); } catch (e) { console.error(e); } }
+    }
+  }
+  function put(col, id, data, at) {
+    if (!rows[col]) return false;
+    const old = rows[col].get(id);
+    if (old && at && old.at && at < old.at) return false;   // ignore older news
+    rows[col].set(id, { data: data || {}, at: at || "", t: Date.now() });
+    return true;
+  }
+  const removedAt = { answers: new Map(), config: new Map() };   // rows removed while a full read was on its way
+  function drop(col, id) { removedAt[col].set(id, Date.now()); return rows[col].delete(id); }
+
+  async function refetch() {
+    if (fetching) return fetching;
+    fetching = (async () => {
+      const t0 = Date.now();
+      const { data, error } = await sb.from(TABLE).select("col,id,data,updated_at");
+      if (error) throw error;
+      for (const col of Object.keys(rows)) {
+        const next = new Map();
+        for (const r of data) if (r.col === col) next.set(r.id, { data: r.data || {}, at: r.updated_at || "", t: 0 });
+        // keep news that arrived after this read started
+        for (const [id, r] of rows[col]) if (r.t >= t0) next.set(id, r);
+        for (const [id, t] of removedAt[col]) { if (t >= t0) next.delete(id); else removedAt[col].delete(id); }
+        rows[col] = next;
+        loaded[col] = true;
+        notify(col, null); notifyAllDocs(col);
+      }
+    })().finally(() => { fetching = null; });
+    return fetching;
+  }
+
+  let started = null, failed = null;
+  function start() {
+    if (started) return started;
+    sb.channel("board-changes")
+      .on("postgres_changes", { event: "*", schema: "public", table: TABLE }, (p) => {
+        if (p.eventType === "DELETE") {
+          const o = p.old || {};
+          if (rows[o.col] && drop(o.col, o.id)) notify(o.col, [o.id]);
+          else if (!o.col) refetch().catch(() => {});   // not enough detail: read everything again
+          return;
+        }
+        const n = p.new || {};
+        if (put(n.col, n.id, n.data, n.updated_at)) notify(n.col, [n.id]);
+      })
+      .subscribe((status) => { if (status === "SUBSCRIBED") refetch().catch(() => {}); });   // also after a reconnect
+    // safety net: read everything again every 20 s and when the tab comes back
+    setInterval(() => { if (!document.hidden) refetch().catch(() => {}); }, 20000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refetch().catch(() => {}); });
+    started = refetch().catch((e) => { failed = e; throw e; });
+    return started;
+  }
+
+  function listen(map, key, next, error) {
+    const l = { next, error };
+    map(key).add(l);
+    start().catch((e) => { if (error) error(e); });
+    if (!failed) {
+      const col = key.split("/")[0];
+      if (loaded[col]) setTimeout(() => (key.includes("/") ? l.next(docSnap(col, key.split("/")[1])) : l.next(colSnap(col))), 0);
+    }
+    return () => map(key).delete(l);
+  }
+  const colSet = (col) => colListeners[col];
+  const docSet = (key) => { if (!docListeners.has(key)) docListeners.set(key, new Set()); return docListeners.get(key); };
+
+  function denied(error) { const e = new Error((error && error.message) || "Permission denied"); e.code = "permission-denied"; return e; }
+
+  // Admin code: checked by the database (supabase-admin-code.sql), never in the page. Once accepted, saves go
+  // through the database functions admin_write / admin_remove, which check the code again every time.
+  let adminCode = null;
+  const cleanCode = (c) => String(c || "").trim().replace(/^#/, "");
+
+  const db = {
+    collection(col) {
+      if (!rows[col]) throw new Error("Unknown collection " + col);
+      return {
+        onSnapshot: (next, error) => listen(colSet, col, next, error),
+        doc(id) {
+          id = String(id);
+          return {
+            id,
+            onSnapshot: (next, error) => listen(docSet, col + "/" + id, next, error),
+            async set(data) {
+              const body = JSON.parse(JSON.stringify(data || {}));
+              if (adminCode) {
+                const { data: r, error } = await sb.rpc("admin_write", { p_code: adminCode, p_col: col, p_id: id, p_data: body });
+                if (error || !r) throw denied(error);
+                put(col, id, r.data, r.updated_at); notify(col, [id]);
+                return;
+              }
+              const { data: back, error } = await sb.from(TABLE).upsert({ col, id, data: body }, { onConflict: "col,id" }).select("col,id,data,updated_at");
+              if (error) throw denied(error);
+              const r = back && back[0];
+              put(col, id, r ? r.data : body, r ? r.updated_at : "");
+              notify(col, [id]);
+            },
+            async delete() {
+              if (adminCode) {
+                const { data: ok, error } = await sb.rpc("admin_remove", { p_code: adminCode, p_col: col, p_id: id });
+                if (error || ok !== true) throw denied(error);
+                drop(col, id); notify(col, [id]);
+                return;
+              }
+              const { data: back, error } = await sb.from(TABLE).delete().eq("col", col).eq("id", id).select("id");
+              if (error) throw denied(error);
+              if (!back || !back.length) {
+                if (rows[col].has(id)) throw denied();   // the row is there, but we were not allowed to remove it
+                return;
+              }
+              drop(col, id);
+              notify(col, [id]);
+            },
+          };
+        },
+      };
+    },
+  };
+
+  // The teacher signs in with an email account listed in the "teachers" table; only that account may change
+  // settings or other teams' answers. Students stay anonymous.
+  window.ANSWER_BOARD_ADMIN = {
+    signIn: async (email, password) => {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    },
+    signOut: async () => { await sb.auth.signOut(); await anonymous(); },
+    // "ok": the code is right; "wrong": it isn't (or too many wrong tries); "error": the database can't check codes
+    tryCode: async (code) => {
+      await ready;
+      const { data, error } = await sb.rpc("admin_check", { p_code: cleanCode(code) });
+      if (error) return "error";
+      if (data === true) { adminCode = cleanCode(code); return "ok"; }
+      return "wrong";
+    },
+    usingCode: () => !!adminCode,
+    forget: () => { adminCode = null; },
+    changeCode: async (next) => {
+      if (!adminCode) return false;
+      const { data, error } = await sb.rpc("admin_change_code", { p_code: adminCode, p_new: cleanCode(next) });
+      if (error || data !== true) return false;
+      adminCode = cleanCode(next);
+      return true;
+    },
+  };
+
+  window.claude = {
+    use: async (name) => {
+      const uid = await ready;
+      if (!uid) return null;
+      if (name === "db") return db;
+      if (name === "user") {
+        return {
+          id: async () => uid,
+          can: async () => true,
+          isOwner: async () => {
+            if (adminCode) return true;
+            const { data, error } = await sb.rpc("is_teacher");
+            return !error && data === true;
+          },
+        };
+      }
+      return null;
+    },
+  };
+})();
+</script>
+<script>
+(function () {
+  const ALTS = [1, 2, 3, 4, 5];
+  const TASK_TITLES = { 1: "How low can the price of heating go?", 2: "When should you charge your electric vehicle?", 3: "Should industries be flexible?", 4: "Should the district heating system be electrified?", 5: "How much is the reservoir allowed to cost? How much value can you make from the reservoir?" };   // add titles for tasks 3–5 here
+  // Vote tasks: pick one option + write why. correct: null = no points for anyone yet; set an index (0 = first option) and that option scores 100.
+  const VOTES = {
+    // version: bump when the options change, so votes cast on older options are ignored instead of being counted under the wrong option
+    2: { options: ["During the night", "During the middle of the day", "When it's windy"], correct: null, version: 2 },
+    3: { options: ["Yes", "No"], correct: null, version: 1 },
+    4: { options: ["Yes", "No"], correct: null, version: 1 },
+  };
+  const WHY_MAX = 240;
+  // Written-answer tasks: a longer text pinned to a shared board; no points.
+  const TEXTS = {};   // no written-answer tasks right now (Task 5 is an amount, like Task 1)
+  const TEXT_MAX = 1000;
+  function isText(n) { return !!TEXTS[n]; }
+  function isVote(n) { return !!VOTES[n]; }
+  function validAnswer(n, v) {
+    if (isText(n)) return !!v && typeof v === "object" && typeof v.text === "string" && v.text.trim().length > 0;
+    if (isVote(n)) return !!v && typeof v === "object" && Number.isInteger(v.c) && v.c >= 0 && v.c < VOTES[n].options.length && (v.v || 1) === (VOTES[n].version || 1);
+    return typeof v === "number" && isFinite(v);
+  }
+  function ptsFor(n, v) {
+    if (isText(n)) return keywordPts(n, v.text);
+    if (isVote(n)) { const ok = VOTES[n].correct; return (Number.isInteger(ok) && v.c === ok ? ((settings.tasks[n] && settings.tasks[n].maxPts) ?? MAX_PER) : 0) + keywordPts(n, v.why, v.c); }
+    return amountPts(n, v);
+  }
+  const MAX_PER = 100;
+  const MAX_ANSWER = 1000000;   // biggest accepted answer (keeps the chart safe)
+  const ZERO_AT_KR = 1000;   // €1,000 or more gives 0 points
+  let GOAL = 500;   // the teacher can change it in the admin panel
+  const $ = (id) => document.getElementById(id);
+  // ---------- teacher settings (edited in the admin panel, stored in config/settings) ----------
+  const TYPES = { 1: "amount", 2: "vote", 3: "vote", 4: "vote", 5: "amount" };
+  const TYPE_NAMES = { amount: "Amount", vote: "Vote", text: "Written answer" };
+  // Starting keywords per task (the teacher can change them in the admin panel → Tasks).
+  // "a + b" only counts when both appear; a keyword also matches longer words that start with it.
+  const DEFAULT_KEYWORDS = {
+    4: {
+      any: [],   // count whatever the team voted
+      byOption: {
+        0: [   // Yes: only count for teams that voted Yes
+          "storage + season",          // storage moves heat between seasons
+          "summer + low",              // low demand and electricity price in summer
+          "heat pump",                 // heat pumps produce heat
+          "efficien",                  // efficient / efficiency
+          "replace",                   // some technologies need to be replaced
+          "legal",                     // legally binding agreement
+          "target",                    // city / municipal target
+          "curtail",                   // helps with curtailment
+          "fuel",                      // less reliance on fuel
+          "biomass",
+        ],
+        1: [   // No: only count for teams that voted No
+          "investment",                // investment cost too high
+          "break even",                // "break-even" and "break even"
+          "breakeven",
+          "electricity + expensive",   // electricity price not low enough
+          "low enough",                // "not low enough"
+          "congest",                   // grids already congested
+          "grid + capacity",
+          "grid + full",
+          "volatil",                   // heating price follows the volatile electricity price
+        ],
+      },
+    },
+  };
+  function defaultSettings() {
+    const tasks = {};
+    for (const n of ALTS) {
+      const t = { title: TASK_TITLES[n] || "Task " + n, closed: false, hidden: false };
+      if (TYPES[n] === "amount") Object.assign(t, { zeroAt: 1000, maxPts: 100 });
+      if (TYPES[n] === "vote") Object.assign(t, { options: VOTES[n].options.slice(), correct: null, version: VOTES[n].version || 1, maxPts: 100 });
+      if (TYPES[n] === "vote" || TYPES[n] === "text") Object.assign(t, { keywords: ((DEFAULT_KEYWORDS[n] || {}).any || []).slice(), kwByOption: JSON.parse(JSON.stringify((DEFAULT_KEYWORDS[n] || {}).byOption || {})), kwPoints: 10, kwMax: 100 });
+      tasks[n] = t;
+    }
+    return { goal: 500, announcement: "", paused: false, showScoreboard: true, codes: { student: null, admin: null }, tasks };
+  }
+  const DEFAULTS = defaultSettings();
+  let settings = JSON.parse(JSON.stringify(DEFAULTS));
+  let settingsReady = null;
+  const settingsLoaded = new Promise((r) => { settingsReady = r; });
+  setTimeout(() => settingsReady(), 6000);   // never wait forever for the settings
+  const isHash = (h) => typeof h === "string" && /^[0-9a-f]{64}$/.test(h);
+  const clampInt = (v, lo, hi, d) => (v !== null && v !== "" && Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : d);
+  function cleanKw(list) {
+    const seen = new Set();
+    return list.filter((k) => typeof k === "string").map((k) => k.trim().replace(/\s+/g, " ").replace(/\s*\+\s*/g, " + ").slice(0, 80))
+      .filter((k) => { const key = k.toLowerCase(); if (!k || seen.has(key)) return false; seen.add(key); return true; }).slice(0, 30);
+  }
+  // Anything read from the database is checked before it is used.
+  function sanitizeSettings(raw) {
+    const s = JSON.parse(JSON.stringify(DEFAULTS));
+    if (!raw || typeof raw !== "object") return s;
+    s.goal = clampInt(raw.goal, 1, 100000, s.goal);
+    if (typeof raw.announcement === "string") s.announcement = raw.announcement.slice(0, 300);
+    if (typeof raw.paused === "boolean") s.paused = raw.paused;
+    if (typeof raw.showScoreboard === "boolean") s.showScoreboard = raw.showScoreboard;
+    if (raw.codes && typeof raw.codes === "object") {
+      if (isHash(raw.codes.student)) s.codes.student = raw.codes.student;
+      if (isHash(raw.codes.admin)) s.codes.admin = raw.codes.admin;
+    }
+    const rt = raw.tasks && typeof raw.tasks === "object" ? raw.tasks : {};
+    for (const n of ALTS) {
+      const r = rt[n] || rt[String(n)];
+      if (!r || typeof r !== "object") continue;
+      const t = s.tasks[n];
+      if (typeof r.title === "string" && r.title.trim()) t.title = r.title.trim().slice(0, 200);
+      if (typeof r.closed === "boolean") t.closed = r.closed;
+      if (typeof r.hidden === "boolean") t.hidden = r.hidden;
+      if (TYPES[n] === "amount") {
+        const z = Number(r.zeroAt);
+        if (Number.isFinite(z) && z >= 1) t.zeroAt = Math.min(1000000, z);
+        t.maxPts = clampInt(r.maxPts, 0, 1000, t.maxPts);
+      }
+      if (TYPES[n] === "vote") {
+        if (Array.isArray(r.options)) {
+          const o = r.options.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim().slice(0, 80)).slice(0, 6);
+          if (o.length >= 2) t.options = o;
+        }
+        t.correct = Number.isInteger(r.correct) && r.correct >= 0 && r.correct < t.options.length ? r.correct : null;
+        t.version = clampInt(r.version, 1, 1000000, t.version);
+        t.maxPts = clampInt(r.maxPts, 0, 1000, t.maxPts);
+      }
+      if (TYPES[n] === "vote" || TYPES[n] === "text") {
+        if (Array.isArray(r.keywords)) t.keywords = cleanKw(r.keywords);
+        if (TYPES[n] === "vote") {
+          const src = r.kwByOption && typeof r.kwByOption === "object" ? r.kwByOption : null;
+          if (src) { const out = {}; t.options.forEach((_, i) => { const a = src[i] || src[String(i)]; if (Array.isArray(a)) out[i] = cleanKw(a); }); t.kwByOption = out; }
+          if (t.kwByOption) for (const key of Object.keys(t.kwByOption)) if (!(Number(key) < t.options.length)) delete t.kwByOption[key];
+        }
+        t.kwPoints = clampInt(r.kwPoints, 0, 1000, t.kwPoints);
+        t.kwMax = clampInt(r.kwMax, 0, 1000, t.kwMax);
+      }
+    }
+    return s;
+  }
+  function applySettings() {
+    const before = JSON.stringify(ALTS.map((n) => (VOTES[n] ? [VOTES[n].options, VOTES[n].version] : null)));
+    for (const n of ALTS) {
+      const t = settings.tasks[n];
+      TASK_TITLES[n] = t.title;
+      if (VOTES[n]) { VOTES[n].options = t.options.slice(); VOTES[n].correct = t.correct; VOTES[n].version = t.version; }
+    }
+    GOAL = settings.goal;
+    // rebuild the vote buttons only when the options really changed (keeps a half-written explanation)
+    if (JSON.stringify(ALTS.map((n) => (VOTES[n] ? [VOTES[n].options, VOTES[n].version] : null))) !== before) { const vo = $("voteOptions"); if (vo) vo.dataset.task = ""; }
+    const gn = $("goalNum"); if (gn) gn.textContent = settings.goal;
+    renderRules();
+  }
+  function amountPts(n, v) {
+    const t = settings.tasks[n] || { zeroAt: 1000, maxPts: 100 };
+    return Math.round(t.maxPts * Math.max(0, 1 - Math.abs(v) / t.zeroAt));
+  }
+  // Keyword points: each keyword found in a team's explanation (or written answer) gives kwPoints, at most kwMax per task.
+  // Matching ignores case and punctuation; a keyword also matches longer words that start with it (wind -> windy).
+  const normText = (s) => " " + String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+  // keywords that count for this answer: the ones for any option + the ones for the option the team chose
+  function kwListFor(n, choice) {
+    const t = settings.tasks[n]; if (!t) return [];
+    const general = Array.isArray(t.keywords) ? t.keywords : [];
+    const own = Number.isInteger(choice) && t.kwByOption && Array.isArray(t.kwByOption[choice]) ? t.kwByOption[choice] : [];
+    return general.concat(own);
+  }
+  function hasKeywords(n) {
+    const t = settings.tasks[n]; if (!t) return false;
+    if (Array.isArray(t.keywords) && t.keywords.length) return true;
+    return !!t.kwByOption && Object.values(t.kwByOption).some((a) => Array.isArray(a) && a.length);
+  }
+  function matchedKeywords(n, text, choice) {
+    const list = kwListFor(n, choice); if (!list.length) return [];
+    const hay = normText(text);
+    // "solar + midday" only counts when every part is in the text
+    return list.filter((k) => {
+      const parts = k.split("+").map((p) => normText(p).trim()).filter(Boolean);
+      return parts.length > 0 && parts.every((kk) => hay.includes(" " + kk));
+    });
+  }
+  function keywordPts(n, text, choice) { if (!hasKeywords(n)) return 0; const t = settings.tasks[n]; return Math.min(t.kwMax, matchedKeywords(n, text, choice).length * t.kwPoints); }
+  function maxKwPts(n) {
+    if (!hasKeywords(n)) return 0;
+    const t = settings.tasks[n];
+    const choices = TYPES[n] === "vote" ? t.options.map((_, i) => i) : [null];
+    return Math.min(t.kwMax, Math.max(...choices.map((c) => kwListFor(n, c).length)) * t.kwPoints);
+  }  const scores = (n) => TYPES[n] === "amount" || (TYPES[n] === "vote" && Number.isInteger(settings.tasks[n].correct)) || hasKeywords(n);
+  function maxPtsFor(n) {
+    const t = settings.tasks[n]; let m = 0;
+    if (TYPES[n] === "amount") m += t.maxPts;
+    if (TYPES[n] === "vote" && Number.isInteger(t.correct)) m += t.maxPts;
+    m += maxKwPts(n);
+    return m;
+  }
+  const listTasks = (ns) => (ns.length === 1 ? "Task " + ns[0] : "Tasks " + ns.slice(0, -1).join(", ") + " and " + ns[ns.length - 1]);
+  function renderRules() {
+    const box = $("rulesBox"); if (!box) return;
+    box.replaceChildren();
+    const line = (parts) => {
+      const d = document.createElement("div");
+      for (const [text, bold] of parts) { if (bold) { const b = document.createElement("b"); b.textContent = text; d.appendChild(b); } else d.appendChild(document.createTextNode(text)); }
+      box.appendChild(d);
+    };
+    for (const n of ALTS.filter((k) => TYPES[k] === "amount")) {
+      const t = settings.tasks[n];
+      line([["Task " + n + ": ", false], ["€0", true], [" gives ", false], [t.maxPts + " points", true], [", and ", false], ["€" + fmt(t.zeroAt) + " or more gives 0.", true]]);
+    }
+    const votes = ALTS.filter((k) => TYPES[k] === "vote");
+    if (votes.length) {
+      const scored = votes.filter((k) => scores(k));
+      line([[listTasks(votes) + (votes.length > 1 ? " are votes" : " is a vote") + ": pick one option and ", false], ["explain why", true],
+        [scored.length ? " (" + listTasks(scored) + (scored.length > 1 ? " give" : " gives") + " points for the right option or a good explanation)." : " (no points for now).", false]]);
+    }
+    const texts = ALTS.filter((k) => TYPES[k] === "text");
+    if (texts.length) line([[listTasks(texts) + " is a ", false], ["written answer", true], [" that you pin to a board for the other teams to read.", false]]);
+    line([[ALTS.length + " tasks. ", false], ["First to " + settings.goal + " points wins.", true]]);
+  }
+  function hintFor(n) {
+    const t = settings.tasks[n];
+    const kw = hasKeywords(n) ? " A good explanation can earn up to " + maxKwPts(n) + " points." : "";
+    if (TYPES[n] === "vote") return "Pick one option and explain why." + (Number.isInteger(t.correct) ? " The right option gives " + t.maxPts + " points." : "") + kw + (!scores(n) ? " This vote gives no points for now." : "");
+    if (TYPES[n] === "text") return "Write a longer answer and pin it to the board. Other teams read it by hovering over your team's note." + kw;
+    return "€0 gives " + t.maxPts + " points. €" + fmt(t.zeroAt) + " or more gives 0 points.";
+  }
+  const lockedFor = (n) => settings.paused || !!(settings.tasks[n] && settings.tasks[n].closed);
+
+  let current = 1, docs = [], myId = null, db = null, user = null, myRef = null;
+  let loaded = false, saving = false, editing = false, canWrite = true, query = "";
+  // after any save, every submit button is usable again (unless this device can't write at all)
+  function sendButtons() { for (const id of ["sendBtn", "voteSend", "textSend"]) { const b = document.getElementById(id); if (b) b.disabled = !canWrite; } }
+  let localGroup = "";
+  const COLOR_COUNT = 10;
+  let pickedColor = null;   // index into --g0..--g9 chosen on the start screen
+  let pendingTeamSave = false;   // team chosen before the answers had loaded
+  const teamMutator = (g) => (b) => { b.group = g; if (pickedColor !== null) { b.color = pickedColor; b.colorAt = new Date().toISOString(); } };
+  try { const c = Number(localStorage.getItem("svarstavlan-color")); if (localStorage.getItem("svarstavlan-color") !== null && Number.isInteger(c) && c >= 0 && c < COLOR_COUNT) pickedColor = c; } catch (e) {}
+  try { localGroup = localStorage.getItem("svarstavlan-group") || ""; } catch (e) {}
+
+  const CROWN = '<svg viewBox="0 0 26 18" aria-hidden="true"><path d="M2 16 L1 4 L7.5 9 L13 1 L18.5 9 L25 4 L24 16 Z" fill="var(--gold)" stroke="#5a3d00" stroke-width="1" stroke-linejoin="round"/><circle cx="1" cy="4" r="1.6" fill="var(--gold)"/><circle cx="13" cy="1.6" r="1.6" fill="var(--gold)"/><circle cx="25" cy="4" r="1.6" fill="var(--gold)"/></svg>';
+
+  // ---------- circuit board background ----------
+  (function circuit() {
+    const cv = $("circuit"); const ctx = cv.getContext("2d");
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const STEP = 28;
+    let traces = [], board = null;
+    const DIRS = [[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
+    function build() {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const W = innerWidth, H = innerHeight;
+      cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const cols = Math.ceil(W / STEP) + 1, rows = Math.ceil(H / STEP) + 1;
+      const n = Math.max(8, Math.round((W * H) / 38000));
+      traces = [];
+      for (let i = 0; i < n; i++) {
+        let x = Math.floor(Math.random() * cols), y = Math.floor(Math.random() * rows);
+        let d = [0, 2, 4, 6][Math.floor(Math.random() * 4)];
+        const pts = [[x * STEP, y * STEP]];
+        const segs = 6 + Math.floor(Math.random() * 6);
+        for (let s = 0; s < segs; s++) {
+          const len = 3 + Math.floor(Math.random() * 8);
+          x += DIRS[d][0] * len; y += DIRS[d][1] * len;
+          pts.push([x * STEP, y * STEP]);
+          d = (d + (Math.random() < 0.5 ? 1 : 7)) % 8;          // 45° turns
+          if (d % 2 === 1 && Math.random() < 0.6) d = (d + (Math.random() < 0.5 ? 1 : 7)) % 8;
+        }
+        let L = 0; const lens = [];
+        for (let k = 1; k < pts.length; k++) { const l = Math.hypot(pts[k][0] - pts[k-1][0], pts[k][1] - pts[k-1][1]); lens.push(l); L += l; }
+        traces.push({ pts, lens, L, t: Math.random(), v: 10 + Math.random() * 18, pulse: Math.random() < 0.3 });
+      }
+      // five extra pulses on top of the random ones
+      traces.filter((t) => !t.pulse).sort(() => Math.random() - 0.5).slice(0, 5).forEach((t) => { t.pulse = true; });
+      // draw static board once
+      board = document.createElement("canvas"); board.width = cv.width; board.height = cv.height;
+      const b = board.getContext("2d"); b.setTransform(dpr, 0, 0, dpr, 0, 0);
+      b.lineWidth = 1.2; b.strokeStyle = "rgba(0, 255, 190, 0.07)"; b.lineJoin = "round";
+      for (const tr of traces) {
+        b.beginPath(); b.moveTo(tr.pts[0][0], tr.pts[0][1]);
+        for (const p of tr.pts.slice(1)) b.lineTo(p[0], p[1]);
+        b.stroke();
+        for (const p of [tr.pts[0], tr.pts[tr.pts.length - 1]]) {
+          b.beginPath(); b.arc(p[0], p[1], 3, 0, 6.283);
+          b.fillStyle = "#0b1416"; b.fill(); b.strokeStyle = "rgba(0, 255, 190, 0.14)"; b.stroke(); b.strokeStyle = "rgba(0, 255, 190, 0.07)";
+        }
+      }
+    }
+    function at(tr, dist) {
+      for (let k = 0; k < tr.lens.length; k++) {
+        if (dist <= tr.lens[k]) { const f = dist / tr.lens[k]; const a = tr.pts[k], c = tr.pts[k + 1]; return [a[0] + (c[0] - a[0]) * f, a[1] + (c[1] - a[1]) * f]; }
+        dist -= tr.lens[k];
+      }
+      return tr.pts[tr.pts.length - 1];
+    }
+    // Pulses: "track" (riding its trace), "drag" (held), "free" (thrown), "return" (flying home after 10 s idle)
+    const IDLE_MS = 10000, HIT = 30, GRAVITY = 750;
+    const DRAG_K = -Math.log(0.85);   // air drag that matches the speed loss per second below
+    let arcs = [];                    // thrown-path overlays: curve + formula, gone after 2 s
+    function makeArc(x0, y0, vx, vy, floorY) {
+      const k = DRAG_K, g = GRAVITY, pts = [];
+      let tLand = null;
+      for (let t = 0; t <= 3; t += 1 / 60) {
+        const e = 1 - Math.exp(-k * t);
+        const x = x0 + (vx / k) * e;
+        const y = y0 + (g / k) * t + ((vy - g / k) / k) * e;
+        pts.push([x, y, t]);
+        if (y > floorY - 6) { tLand = t; break; }
+        if (x < 0 || x > innerWidth || y < -400) break;
+      }
+      const sp = Math.hypot(vx, vy), deg = Math.atan2(-vy, vx) * 180 / Math.PI;
+      const f1 = (v) => (Math.round(v * 10) / 10).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).replace(/,/g, "");
+      const term = (v) => (v < 0 ? " − " : " + ") + f1(Math.abs(v));
+      const kk = k.toFixed(3);
+      const lines = [
+        "ẍ = −k·ẋ,   ÿ = g − k·ẏ      k = " + kk + ",  g = " + g,
+        "x(t) = " + f1(x0) + term(vx / k) + "·(1 − e^(−" + kk + "t))",
+        "y(t) = " + f1(y0) + term(g / k) + "·t" + term((vy - g / k) / k) + "·(1 − e^(−" + kk + "t))",
+        "|v₀| = √(" + f1(vx) + "² + " + f1(vy) + "²) = " + f1(sp) + " px/s",
+        "θ₀ = atan2(" + f1(-vy) + ", " + f1(vx) + ") = " + deg.toFixed(2) + "°",
+      ];
+      if (vy < 0) {
+        const tTop = Math.log(1 - (k * vy) / g) / k;
+        const eT = 1 - Math.exp(-k * tTop);
+        const yTop = y0 + (g / k) * tTop + ((vy - g / k) / k) * eT;
+        lines.push("t* = ln(1 − k·v₀ᵧ/g)/k = " + tTop.toFixed(3) + " s,   y(t*) = " + f1(yTop));
+      }
+      lines.push("∫₀^T |v(t)| dt ≈ " + f1(pts.reduce((s, p, i) => i ? s + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0, 0)) + " px" + (tLand !== null ? ",   T_land ≈ " + tLand.toFixed(3) + " s" : ""));
+      return { x0, y0, vx, vy, angle: Math.atan2(vy, vx), pts, lines, born: performance.now() };
+    }
+    function drawArcs(now) {
+      arcs = arcs.filter((a) => now - a.born < 2000);
+      for (const a of arcs) {
+        const age = (now - a.born) / 1000;
+        const alpha = age < 1.3 ? 1 : Math.max(0, 1 - (age - 1.3) / 0.7);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.shadowColor = "rgba(0, 255, 190, 0.8)"; ctx.shadowBlur = 6;
+        // path
+        ctx.setLineDash([7, 5]); ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(0, 255, 190, 0.85)";
+        ctx.beginPath(); a.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke();
+        ctx.setLineDash([]);
+        // time ticks every 0.1 s
+        ctx.fillStyle = "rgba(200, 255, 240, 0.9)";
+        a.pts.forEach((p, i) => { if (i % 6 === 0) { ctx.beginPath(); ctx.arc(p[0], p[1], i % 30 === 0 ? 3 : 1.8, 0, 6.283); ctx.fill(); } });
+        // launch vector and angle
+        const L = 64, ex = a.x0 + Math.cos(a.angle) * L, ey = a.y0 + Math.sin(a.angle) * L;
+        ctx.strokeStyle = "rgba(255, 210, 61, 0.95)"; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(a.x0, a.y0); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ex, ey);
+        ctx.lineTo(ex - Math.cos(a.angle - 0.4) * 9, ey - Math.sin(a.angle - 0.4) * 9);
+        ctx.lineTo(ex - Math.cos(a.angle + 0.4) * 9, ey - Math.sin(a.angle + 0.4) * 9); ctx.closePath();
+        ctx.fillStyle = "rgba(255, 210, 61, 0.95)"; ctx.fill();
+        ctx.strokeStyle = "rgba(255, 210, 61, 0.5)"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(a.x0, a.y0); ctx.lineTo(a.x0 + 40, a.y0); ctx.stroke();
+        ctx.beginPath(); ctx.arc(a.x0, a.y0, 28, Math.min(0, a.angle), Math.max(0, a.angle)); ctx.stroke();
+        // formula block
+        ctx.shadowBlur = 0;
+        ctx.font = '12px "Share Tech Mono", ui-monospace, monospace';
+        const lh = 15, w = Math.max(...a.lines.map((s) => ctx.measureText(s).width)) + 16, h = a.lines.length * lh + 12;
+        let bx = a.x0 + 18, by = a.y0 - h - 18;
+        if (bx + w > innerWidth - 8) bx = a.x0 - w - 18;
+        bx = Math.max(8, bx); by = Math.max(8, Math.min(by, innerHeight - h - 8));
+        ctx.fillStyle = "rgba(2, 10, 9, 0.72)"; ctx.fillRect(bx, by, w, h);
+        ctx.strokeStyle = "rgba(0, 255, 190, 0.45)"; ctx.strokeRect(bx + 0.5, by + 0.5, w - 1, h - 1);
+        a.lines.forEach((s, i) => {
+          ctx.fillStyle = i === 0 ? "rgba(255, 210, 61, 0.95)" : "rgba(200, 255, 240, 0.92)";
+          ctx.fillText(s, bx + 8, by + 18 + i * lh);
+        });
+        ctx.restore();
+      }
+    }
+    let held = null, hover = null, pointer = { x: 0, y: 0 }, samples = [];
+    function glow(x, y, r, a) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, "rgba(150, 215, 198, " + a + ")"); g.addColorStop(1, "rgba(0, 255, 190, 0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill();
+    }
+    let last = 0;
+    function draw(ts) {
+      const dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts;
+      const now = performance.now(), W = innerWidth, H = innerHeight;
+      // The score panel at the bottom is the floor, so pulses never land behind it.
+      const meterEl = document.getElementById("meter");
+      const floor = meterEl && !meterEl.hidden ? Math.min(H, meterEl.getBoundingClientRect().top) : H;
+      ctx.clearRect(0, 0, W, H);
+      ctx.drawImage(board, 0, 0, W, H);
+      if (!reduce) {
+        drawArcs(now);
+        for (const tr of traces) {
+          if (!tr.pulse || tr.L === 0) continue;
+          const mode = tr.mode || "track";
+          if (mode === "track") {
+            tr.t = (tr.t + (tr.v * dt) / tr.L) % 1;
+            [tr.x, tr.y] = at(tr, tr.t * tr.L);
+          } else if (mode === "drag") {
+            tr.x = pointer.x; tr.y = pointer.y;
+          } else if (mode === "free") {
+            tr.vy += GRAVITY * dt;
+            tr.x += tr.vx * dt; tr.y += tr.vy * dt;
+            const f = Math.pow(0.85, dt); tr.vx *= f; tr.vy *= f;
+            if (tr.x < 6) { tr.x = 6; tr.vx = Math.abs(tr.vx) * 0.75; }
+            if (tr.x > W - 6) { tr.x = W - 6; tr.vx = -Math.abs(tr.vx) * 0.75; }
+            if (tr.y < 6) { tr.y = 6; tr.vy = Math.abs(tr.vy) * 0.6; }
+            if (tr.y > floor - 6) {
+              tr.y = floor - 6;
+              tr.vy = Math.abs(tr.vy) > 60 ? -Math.abs(tr.vy) * 0.55 : 0;   // bounce, then settle on the floor
+              tr.vx *= Math.pow(0.15, dt);                                   // rolls to a stop
+            }
+            if (now - tr.touched > IDLE_MS) tr.mode = "return";
+          } else if (mode === "return") {
+            const [hx, hy] = at(tr, tr.t * tr.L);
+            const k = 1 - Math.exp(-dt * 2.6);
+            tr.x += (hx - tr.x) * k; tr.y += (hy - tr.y) * k;
+            if (Math.hypot(hx - tr.x, hy - tr.y) < 1.5) { tr.mode = "track"; }
+          }
+          // trail while off the trace
+          if (mode !== "track") {
+            tr.trail = tr.trail || [];
+            tr.trail.push([tr.x, tr.y]); if (tr.trail.length > 14) tr.trail.shift();
+            tr.trail.forEach((p, i) => glow(p[0], p[1], 3 + i * 0.35, 0.03 + i * 0.012));
+          } else if (tr.trail) tr.trail = null;
+          const bright = mode !== "track" || tr === hover;
+          glow(tr.x, tr.y, bright ? 13 : 10, bright ? 0.4 : 0.22);   // soft halo
+          ctx.beginPath(); ctx.arc(tr.x, tr.y, bright ? 3.4 : 2.6, 0, 6.283);
+          ctx.fillStyle = bright ? "rgba(215, 238, 230, 0.9)" : "rgba(185, 220, 210, 0.65)"; ctx.fill();   // bright core
+        }
+        requestAnimationFrame(draw);
+      }
+    }
+
+    // Grab only on empty background, never on cards, buttons or fields.
+    const BLOCK = ".card, .results, .start-card, .topbar, .meter, .notice, .alt-head, .winner-banner, button, input, a, label, select, textarea, #adminView, .announce";
+    const onBackground = (el) => !(el && el.closest && el.closest(BLOCK));
+    function nearest(x, y) {
+      let best = null, bd = HIT;
+      for (const tr of traces) {
+        if (!tr.pulse || tr.x === undefined) continue;
+        const d = Math.hypot(tr.x - x, tr.y - y);
+        if (d < bd) { bd = d; best = tr; }
+      }
+      return best;
+    }
+    function grab(x, y) {
+      const tr = nearest(x, y); if (!tr) return false;
+      held = tr; tr.mode = "drag"; pointer = { x, y }; samples = [{ x, y, t: performance.now() }];
+      document.body.style.cursor = "grabbing"; document.body.style.userSelect = "none";
+      return true;
+    }
+    function move(x, y) {
+      pointer = { x, y };
+      if (held) { samples.push({ x, y, t: performance.now() }); if (samples.length > 6) samples.shift(); return; }
+    }
+    function release() {
+      if (!held) return;
+      const a = samples[0], b = samples[samples.length - 1];
+      const dt = Math.max(0.016, (b.t - a.t) / 1000);
+      let vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt;
+      const sp = Math.hypot(vx, vy), MAX = 2600;
+      if (sp > MAX) { vx *= MAX / sp; vy *= MAX / sp; }
+      held.vx = vx; held.vy = vy; held.mode = "free"; held.touched = performance.now();
+      if (Math.hypot(vx, vy) > 120) {
+        const m = document.getElementById("meter");
+        const floorY = m && !m.hidden ? Math.min(innerHeight, m.getBoundingClientRect().top) : innerHeight;
+        arcs.push(makeArc(held.x, held.y, vx, vy, floorY));
+        if (arcs.length > 4) arcs.shift();
+      }
+      held = null; document.body.style.cursor = ""; document.body.style.userSelect = "";
+    }
+    if (!reduce) {
+      addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "touch" || e.button !== 0 || !onBackground(e.target)) return;
+        if (grab(e.clientX, e.clientY)) e.preventDefault();
+      });
+      addEventListener("pointermove", (e) => {
+        if (e.pointerType === "touch") return;
+        move(e.clientX, e.clientY);
+        if (!held) {
+          const h = onBackground(e.target) ? nearest(e.clientX, e.clientY) : null;
+          if (h !== hover) { hover = h; document.body.style.cursor = h ? "grab" : ""; }
+        }
+      });
+      addEventListener("pointerup", (e) => { if (e.pointerType !== "touch") release(); });
+      // Touch: stop the page from scrolling only when a pulse is actually picked up.
+      addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1 || !onBackground(e.target)) return;
+        const t = e.touches[0];
+        if (grab(t.clientX, t.clientY)) e.preventDefault();
+      }, { passive: false });
+      addEventListener("touchmove", (e) => { if (held) { const t = e.touches[0]; move(t.clientX, t.clientY); e.preventDefault(); } }, { passive: false });
+      addEventListener("touchend", release);
+      addEventListener("touchcancel", release);
+    }
+
+    build();
+    let lastW = innerWidth, lastH = innerHeight;
+    addEventListener("resize", () => {
+      // Phones resize slightly while scrolling (address bar); only rebuild on real size changes.
+      if (innerWidth === lastW && Math.abs(innerHeight - lastH) < 140) return;
+      lastW = innerWidth; lastH = innerHeight; held = null; build(); if (reduce) draw(0);
+    });
+    reduce ? draw(0) : requestAnimationFrame(draw);
+  })();
+
+  // ---------- helpers ----------
+  const myDoc = () => (docs.find((d) => d.id === myId) || { data: {} }).data;
+  const myGroup = () => (typeof myDoc().group === "string" && myDoc().group) || localGroup;
+  const myAnswer = (n) => { const a = myDoc().answers; return a && validAnswer(n, a[n]) ? a[n] : null; };
+  const fmt = (v) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const points = (v) => Math.round(MAX_PER * Math.max(0, 1 - Math.abs(v) / ZERO_AT_KR));
+  const gkey = (g) => String(g).trim().toLowerCase();
+  // ---------- bad-word filter ----------
+  // Whole words only, so ordinary words that merely contain these letters are fine
+  // (class, assess, passage, Scunthorpe, Dickens, slutsats, fan of wind power ...).
+  // Repeated letters and simple look-alikes are caught too: fuuuck, sh1t, a$$.
+  const BAD_EXACT = ["ass", "arse", "dick", "piss", "pissed", "twat", "wank", "wanker", "bastard", "bastards", "retard", "retarded", "fag", "fags", "slut", "sluts", "dumbass", "jackass", "bullshit", "dipshit", "horseshit", "asshole", "assholes",
+    "kuk", "kuken", "kukar", "fitta", "fittan", "fittor", "hora", "horan", "horor", "bög", "bögar", "neger", "negrer", "helvete", "helvetet", "skit", "skiten"];
+  const BAD_PREFIX = ["fuck", "fck", "motherf", "shit", "bitch", "cunt", "whore", "nigg", "fagg", "jävl", "javl", "knull"];
+  const LEET = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s" };
+  const letterPat = (w) => [...w].map((ch) => ch + "+").join("");
+  const BAD_RE = [...BAD_EXACT.map((w) => new RegExp("^" + letterPat(w) + "$", "u")), ...BAD_PREFIX.map((w) => new RegExp("^" + letterPat(w), "u"))];
+  const ALLOWED = new Set(["shitake", "shiitake"]);   // real words that would otherwise be caught
+  const WORD_RE = /[\p{L}0-9@$*]+/gu;
+  function isBadWord(tok) {
+    if (!tok || /^[\d*]+$/.test(tok)) return false;   // plain numbers (and ***) are never words
+    const w = tok.toLowerCase().replace(/[013457@$]/g, (c) => LEET[c]);
+    if (ALLOWED.has(w)) return false;
+    // a * standing in for a letter (f*ck, sh*t): try it as each vowel
+    const variants = w.includes("*") ? ["a", "e", "i", "o", "u"].map((v) => w.replace(/\*/g, v)) : [w];
+    return variants.some((x) => BAD_RE.some((re) => re.test(x)));
+  }
+  function findBadWord(text) { for (const m of String(text).matchAll(WORD_RE)) { if (isBadWord(m[0])) return m[0]; } return null; }
+  function maskBad(text) { return String(text).replace(WORD_RE, (t) => (isBadWord(t) ? "*".repeat(t.length) : t)); }
+  // Anything that slips past the forms (old data, other tools) is masked before it is shown.
+  function cleanDoc(data) {
+    const d = JSON.parse(JSON.stringify(data || {}));
+    if (typeof d.group === "string") d.group = maskBad(d.group);
+    if (d.answers && typeof d.answers === "object") {
+      for (const k of Object.keys(d.answers)) {
+        const v = d.answers[k];
+        if (v && typeof v === "object") { if (typeof v.why === "string") v.why = maskBad(v.why); if (typeof v.text === "string") v.text = maskBad(v.text); }
+      }
+    }
+    return d;
+  }
+  const rephrase = (bad) => "Please rephrase: “" + bad + "” isn't allowed here.";
+
+  // Team names are shown in full up to 15 characters; longer ones end in "…".
+  const NAME_MAX = 15;
+  const shortName = (g) => { const s = String(g || "").trim(); return s.length > NAME_MAX ? s.slice(0, NAME_MAX).trimEnd() + "…" : s; };
+  // A team's colour: the latest colour any member picked, else one derived from the name.
+  function hashColor(g) {
+    let h = 0; const s = gkey(g);
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return h % 8;
+  }
+  function teamColorIndex(g) {
+    const k = gkey(g); let best = null, at = "";
+    for (const d of docs) {
+      const c = d.data.color;
+      if (gkey(d.data.group || "") !== k || !Number.isInteger(c) || c < 0 || c >= COLOR_COUNT) continue;
+      const t = String(d.data.colorAt || "");
+      if (best === null || t > at) { best = c; at = t; }
+    }
+    return best !== null ? best : hashColor(g);
+  }
+  function groupColor(g) { return "var(--g" + teamColorIndex(g) + ")"; }
+  function parseNum(s) {
+    const t = String(s).replace(/eur|€|sek|kr|:-/gi, "").replace(/\s+/g, "").replace(/,(?=\d{3}(\D|$))/g, "").replace(",", ".");
+    if (!/^\d+(\.\d+)?$/.test(t)) return null;   // no negative amounts
+    const v = Number(t);
+    return v <= MAX_ANSWER ? v : null;
+  }
+  function groupAnswers() {
+    const map = new Map();
+    for (const d of docs) {
+      const g = typeof d.data.group === "string" ? d.data.group.trim() : "";
+      if (!g) continue;
+      const k = gkey(g);
+      if (!map.has(k)) map.set(k, { group: g, alts: {}, mine: false });
+      const e = map.get(k);
+      if (d.id === myId) e.mine = true;
+      for (const n of ALTS) {
+        const v = d.data.answers && d.data.answers[n];
+        if (!validAnswer(n, v)) continue;
+        const at = (d.data.updated && d.data.updated[n]) || "";
+        const prev = e.alts[n];
+        if (!prev || at > prev.at) e.alts[n] = { value: v, at };
+      }
+    }
+    return map;
+  }
+  function standings() {
+    const list = [...groupAnswers().values()].map((e) => {
+      let total = 0, lastAt = "";
+      for (const n of ALTS) { const a = e.alts[n]; if (a) { total += ptsFor(n, a.value); if (a.at > lastAt) lastAt = a.at; } }
+      return { group: e.group, total, lastAt, mine: e.mine, answered: Object.keys(e.alts).length };
+    }).filter((s) => s.answered > 0 || s.mine);
+    const done = list.filter((s) => s.total >= GOAL).sort((a, b) => a.lastAt.localeCompare(b.lastAt));
+    const winner = done[0] || null;
+    list.sort((a, b) => b.total - a.total || a.lastAt.localeCompare(b.lastAt) || a.group.localeCompare(b.group, "en", { numeric: true }));
+    const leader = winner || (list[0] && list[0].total > 0 ? list[0] : null);
+    return { list, winner, leader };
+  }
+
+  // ---------- views ----------
+  function showStart() { $("startView").hidden = false; $("appView").hidden = true; $("groupInput").value = myGroup(); renderSwatches(); $("groupInput").focus(); }
+  // colour picker on the start screen
+  const swatchBox = $("swatches");
+  for (let i = 0; i < COLOR_COUNT; i++) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "swatch"; b.dataset.i = i; b.setAttribute("role", "radio");
+    b.setAttribute("aria-label", "Color " + (i + 1)); b.style.setProperty("--c", "var(--g" + i + ")");
+    b.addEventListener("click", () => { pickedColor = i; try { localStorage.setItem("svarstavlan-color", String(i)); } catch (e) {} renderSwatches(); });
+    swatchBox.appendChild(b);
+  }
+  function shownColor() { return pickedColor !== null ? pickedColor : teamColorIndex($("groupInput").value || myGroup() || "x"); }
+  function renderSwatches() {
+    const sel = shownColor();
+    swatchBox.querySelectorAll(".swatch").forEach((b) => { const on = Number(b.dataset.i) === sel; b.setAttribute("aria-checked", on ? "true" : "false"); b.tabIndex = on ? 0 : -1; });
+  }
+  $("groupInput").addEventListener("input", renderSwatches);
+  function showApp() { $("startView").hidden = true; $("appView").hidden = false; render(); }
+
+  const tabs = $("tabs");
+  ALTS.forEach((n) => {
+    const a = document.createElement("a");
+    a.className = "tab"; a.href = "#task-" + n; a.dataset.alt = n; a.style.setProperty("--c", "var(--a" + n + ")");
+    const l = document.createElement("span"); l.className = "led"; l.setAttribute("aria-hidden", "true");
+    const t = document.createElement("span"); t.textContent = "Task " + n;
+    const c = document.createElement("span"); c.className = "pts"; c.id = "pts-" + n;
+    a.append(l, t, c); tabs.appendChild(a);
+  });
+  function readHash() {
+    const m = /^#task-([1-5])$/.exec(location.hash);
+    const next = m ? Number(m[1]) : 1;
+    if (next !== current) { editing = false; $("answerInput").value = ""; setStatus("", ""); }
+    current = next; render();
+  }
+  window.addEventListener("hashchange", readHash);
+  // redraw the charts when the window changes size (bar widths depend on it)
+  let resizeTimer = null;
+  window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (!$("appView").hidden) render(); }, 200); });
+
+  function setStatus(text, kind) {
+    const s = $("answerStatus");
+    s.textContent = text || "Enter a number only. You will see the other teams' answers and points once you have answered.";
+    s.className = "status" + (kind ? " " + kind : "");
+  }
+  function notice(text) { $("notice").textContent = text; $("notice").hidden = !text; }
+
+  // ---------- score panel ----------
+  function lane(s, tag, isLeader, rank, total) {
+    const row = document.createElement("div"); row.className = "lane" + (s.mine ? " me" : "");
+    const color = groupColor(s.group);
+    const who = document.createElement("div"); who.className = "who";
+    if (isLeader) { const c = document.createElement("span"); c.className = "crown"; c.innerHTML = CROWN; who.appendChild(c); }
+    else { const d = document.createElement("span"); d.className = "led"; d.style.background = color; d.style.color = color; who.appendChild(d); }
+    const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = shortName(s.group); who.appendChild(nm);
+    if (tag) { const t = document.createElement("span"); t.className = "tag"; t.textContent = tag; who.appendChild(t); }
+    const track = document.createElement("div"); track.className = "track";
+    const pct = Math.min(100, (s.total / GOAL) * 100);
+    const fill = document.createElement("div"); fill.className = "fill"; fill.style.width = pct + "%"; fill.style.background = color; fill.style.color = color;
+    const ticks = document.createElement("div"); ticks.className = "ticks";
+    track.append(fill, ticks);
+    const sc = document.createElement("div"); sc.className = "score"; sc.style.color = color;
+    sc.textContent = s.total; const sm = document.createElement("small"); sm.textContent = rank ? " #" + rank : ""; sc.appendChild(sm);
+    row.title = s.group + ": " + s.total + " of " + GOAL + " points" + (rank ? ", place " + rank + " of " + total : "");
+    row.append(who, track, sc);
+    return row;
+  }
+  // ---------- confetti ----------
+  function confetti() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const cv = $("confetti"); const ctx = cv.getContext("2d");
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = innerWidth, H = innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); cv.hidden = false;
+    const css = getComputedStyle(document.documentElement);
+    const colors = ["--a1", "--a2", "--a3", "--a4", "--a5", "--a6", "--gold", "--trace"].map((v) => css.getPropertyValue(v).trim() || "#ffd23d");
+    const parts = [];
+    function burst(x, y, n, spread, up) {
+      for (let i = 0; i < n; i++) {
+        const a = (-90 + (Math.random() - 0.5) * spread + (up || 0)) * Math.PI / 180;
+        const s = 7 + Math.random() * 9;
+        parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, w: 6 + Math.random() * 6, h: 3 + Math.random() * 4,
+          r: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.35, c: colors[(Math.random() * colors.length) | 0], life: 0 });
+      }
+    }
+    burst(W * 0.1, H, 110, 50, 25); burst(W * 0.9, H, 110, 50, -25);
+    setTimeout(() => burst(W / 2, H * 0.55, 160, 140), 450);
+    setTimeout(() => { for (let i = 0; i < 120; i++) parts.push({ x: Math.random() * W, y: -20 - Math.random() * 200, vx: (Math.random() - 0.5) * 2, vy: 2 + Math.random() * 2, w: 6 + Math.random() * 6, h: 3 + Math.random() * 4, r: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.3, c: colors[(Math.random() * colors.length) | 0], life: 0 }); }, 900);
+    const start = performance.now();
+    function frame(t) {
+      ctx.clearRect(0, 0, W, H);
+      for (const p of parts) {
+        p.vy += 0.22; p.vx *= 0.99; p.vy = Math.min(p.vy, 6.5);
+        p.x += p.vx + Math.sin((t / 300) + p.r) * 0.6; p.y += p.vy; p.r += p.vr;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r);
+        ctx.fillStyle = p.c; ctx.shadowColor = p.c; ctx.shadowBlur = 6;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 2)) + 1);
+        ctx.restore();
+      }
+      if (t - start < 6500) requestAnimationFrame(frame);
+      else { ctx.clearRect(0, 0, W, H); cv.hidden = true; }
+    }
+    requestAnimationFrame(frame);
+  }
+  const celebrated = new Set();   // in-memory guard so confetti fires once even without sessionStorage
+  function checkCelebrate(me) {
+    if (!me) return;
+    const key = "svarstavlan-firad-" + gkey(me.group);
+    let done = celebrated.has(key);
+    try { done = done || sessionStorage.getItem(key) === "1"; } catch (e) {}
+    if (me.total >= GOAL && !done && !$("appView").hidden) {
+      celebrated.add(key);
+      try { sessionStorage.setItem(key, "1"); } catch (e) {}
+      confetti();
+    } else if (me.total < GOAL && done) {
+      celebrated.delete(key);
+      try { sessionStorage.removeItem(key); } catch (e) {}
+    }
+  }
+
+  function renderMeter() {
+    const { list, winner, leader } = standings();
+    checkCelebrate(list.find((s) => s.mine));
+    // Every team, ranked, in a short scrollable list (leader first, wears the crown).
+    const lanes = $("lanes"); const keepTop = lanes.scrollTop; lanes.replaceChildren();
+    const rankOf = (s) => list.indexOf(s) + 1;
+    const me = list.find((s) => s.mine);
+    let hit = null;
+    if (query) { const q = query.toLowerCase(); hit = list.find((s) => gkey(s.group) === q) || list.find((s) => gkey(s.group).includes(q)) || null; }
+    if (query && !hit) { const e = document.createElement("div"); e.className = "lane-empty"; e.textContent = "No team matches “" + query + "”."; lanes.appendChild(e); }
+    if (!list.length) {
+      const e = document.createElement("div"); e.className = "lane-empty";
+      e.textContent = "No points yet. Answer a task and your team shows up here.";
+      lanes.appendChild(e);
+    }
+    let hitRow = null;
+    for (const s of list) {
+      const tag = s === leader ? (s.mine ? (winner ? "you won" : "you lead") : (winner ? "winner" : "leading")) : (s.mine ? "you" : "");
+      const row = lane(s, tag, s === leader, rankOf(s), list.length);
+      if (s === hit) { row.classList.add("hit"); hitRow = row; }
+      lanes.appendChild(row);
+    }
+    lanes.scrollTop = keepTop;
+    if (hitRow && (hit ? hit.group : null) !== lastHit) lanes.scrollTop = hitRow.offsetTop - 2;
+    lastHit = hit ? hit.group : null;
+    const sum = $("meSummary"); sum.replaceChildren();
+    if (me && me.answered) {
+      sum.append("You: ");
+      const b = document.createElement("b"); b.textContent = "#" + rankOf(me) + " of " + list.length + " · " + me.total + " pts"; sum.appendChild(b);
+    }
+    $("showMe").hidden = !me || list.length < 3;
+    const dl = $("teamList"); dl.replaceChildren();
+    for (const s of list) { const o = document.createElement("option"); o.value = s.group; dl.appendChild(o); }
+    const wb = $("winnerBanner");
+    if (winner) {
+      wb.className = "winner-banner show"; wb.innerHTML = CROWN;
+      const t = document.createElement("span");
+      t.textContent = winner.mine ? "Congratulations! You were first to " + GOAL + " points and you won." : winner.group + " was first to " + GOAL + " points and has won.";
+      wb.appendChild(t);
+    } else { wb.className = "winner-banner"; wb.replaceChildren(); }
+  }
+  let lastHit = null;
+  $("teamSearch").addEventListener("input", (e) => { query = e.target.value.trim(); renderMeter(); });
+  $("showMe").addEventListener("click", () => { const r = $("lanes").querySelector(".lane.me"); if (r) $("lanes").scrollTo({ top: r.offsetTop - 2, behavior: "smooth" }); });
+  // Mouse wheel anywhere over the scoreboard scrolls the team list
+  $("meter").addEventListener("wheel", (e) => {
+    const l = $("lanes");
+    if (l.scrollHeight <= l.clientHeight || e.target.closest("#lanes")) return;
+    l.scrollTop += e.deltaY; e.preventDefault();
+  }, { passive: false });
+  new ResizeObserver(() => document.documentElement.style.setProperty("--meter-h", $("meter").offsetHeight + "px")).observe($("meter"));
+
+  // ---------- vote task ----------
+  let voteChoice = null;
+  function voteStatus(text, kind) { const s = $("voteStatus"); s.textContent = text; s.className = "status" + (kind ? " " + kind : ""); }
+  function renderVote() {
+    const cfg = VOTES[current];
+    const mine = myAnswer(current);
+    const showForm = mine === null || editing;
+    $("voteForm").hidden = !showForm;
+    $("voteResults").hidden = mine === null;
+    $("voteCancel").hidden = !(mine !== null && editing);
+    const box = $("voteOptions");
+    if (box.dataset.task !== String(current)) {
+      box.dataset.task = String(current); box.replaceChildren();
+      voteChoice = mine ? mine.c : null; $("voteWhy").value = mine ? mine.why || "" : ""; voteStatus("", "");
+      cfg.options.forEach((label, i) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "opt"; b.dataset.i = i; b.setAttribute("role", "radio");
+        const d = document.createElement("span"); d.className = "dot"; const t = document.createElement("span"); t.textContent = label;
+        b.append(d, t);
+        b.addEventListener("click", () => { voteChoice = i; voteStatus("", ""); renderVote(); });
+        box.appendChild(b);
+      });
+    }
+    box.querySelectorAll(".opt").forEach((b) => { const on = Number(b.dataset.i) === voteChoice; b.setAttribute("aria-checked", on ? "true" : "false"); b.tabIndex = on || (voteChoice === null && b.dataset.i === "0") ? 0 : -1; });
+    if (mine === null) return;
+    $("myVote").textContent = cfg.options[mine.c];
+    $("myVotePts").textContent = scores(current) ? ptsFor(current, mine) + " pts" : "no points yet";
+    const teams = [...groupAnswers().values()].filter((e) => e.alts[current]);
+    const total = teams.length || 1;
+    const list = $("voteList");
+    const oldScroll = (list.querySelector(".chart-scroll") || {}).scrollLeft || 0;
+    const reopen = !tip.hidden && tipFor ? tipFor.dataset.team : null;
+    list.replaceChildren(); hideTip();
+    // Standing bars like the other tasks: one column per option, built from one LED block per team vote.
+    const byOpt = cfg.options.map((_, i) => teams.filter((e) => e.alts[current].value.c === i)
+      .sort((a, b) => a.group.localeCompare(b.group, "en", { numeric: true })));
+    const maxV = Math.max(1, ...byOpt.map((v) => v.length));
+    let step = 1;
+    for (const s of [1, 2, 5, 10, 20, 50, 100]) { step = s; if (Math.ceil(maxV / s) <= 8) break; }
+    const axisMax = Math.ceil(maxV / step) * step, lines = axisMax / step;
+    const STEP_PX = Math.max(24, Math.floor(240 / lines)), PLOT_H = lines * STEP_PX, BASE = 70 + maxV * 31, TOP = 36;   // room under the bars for the stacked team names
+    const unit = PLOT_H / axisMax;
+    const area = document.createElement("div"); area.className = "chart-area vote";
+    area.style.setProperty("--chart-h", (BASE + PLOT_H + TOP) + "px");
+    const yaxis = document.createElement("div"); yaxis.className = "yaxis"; yaxis.setAttribute("aria-hidden", "true");
+    const scroll = document.createElement("div"); scroll.className = "chart-scroll";
+    const chart = document.createElement("div"); chart.className = "chart"; chart.setAttribute("role", "list"); chart.setAttribute("aria-label", "Votes per option");
+    for (let k = 0; k <= lines; k++) {
+      const y = BASE + k * STEP_PX;
+      const lab = document.createElement("span"); lab.style.bottom = y + "px";
+      lab.textContent = k === 0 ? "0" : (k * step) + (k * step === 1 ? " vote" : " votes"); if (k === 0) lab.className = "zero";
+      yaxis.appendChild(lab);
+      const gl = document.createElement("div"); gl.className = "gline" + (k === 0 ? " zero" : ""); gl.style.bottom = y + "px";
+      chart.appendChild(gl);
+    }
+    cfg.options.forEach((label, i) => {
+      const voters = byOpt[i];
+      const col = document.createElement("div"); col.className = "col" + (mine.c === i ? " me" : ""); col.setAttribute("role", "listitem");
+      col.style.color = "var(--alt)";
+      col.style.paddingBottom = BASE + "px";   // bars start on the 0 line, names fill the space below
+      const pct = Math.round((voters.length / total) * 100);
+      const amt = document.createElement("div"); amt.className = "amt"; amt.textContent = voters.length + (voters.length === 1 ? " vote" : " votes");
+      const stack = document.createElement("div"); stack.className = "vstack"; stack.style.gap = Math.min(3, unit / 3) + "px";
+      stack.style.height = Math.max(3, Math.round(voters.length * unit)) + "px";
+      for (const e of voters) {
+        const why = String(e.alts[current].value.why || "").slice(0, WHY_MAX);
+        const b = document.createElement("div"); b.className = "vblock" + (e.mine ? " mine" : ""); b.setAttribute("aria-hidden", "true");
+        const col2 = groupColor(e.group); b.style.background = col2; b.style.color = col2;
+        b.style.height = Math.max(1, unit - Math.min(3, unit / 3)) + "px";
+        stack.appendChild(b);
+      }
+      const lbl = document.createElement("div"); lbl.className = "lbl";
+      lbl.style.bottom = "auto"; lbl.style.top = "calc(100% - " + (BASE - 8) + "px)";   // label + names start right under the bar
+      const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = label; nm.style.color = "var(--fg)";
+      const p = document.createElement("span"); p.className = "p"; p.textContent = pct + "%" + (mine.c === i ? " · your vote" : "");
+      // the teams that picked this option, stacked under the bar; hover a name to read the reason
+      const names = document.createElement("div"); names.className = "vnames";
+      for (const e of voters) {
+        const why = String(e.alts[current].value.why || "").slice(0, WHY_MAX);
+        const c = document.createElement("button"); c.type = "button"; c.className = "tchip tipable" + (e.mine ? " me" : "");
+        c.dataset.team = e.group; c.dataset.why = why || "(no reason given)";
+        c.setAttribute("aria-label", e.group + ": " + (why || "no reason given"));
+        const led = document.createElement("span"); led.className = "led"; const colr = groupColor(e.group); led.style.background = colr; led.style.color = colr;
+        const tn = document.createElement("span"); tn.textContent = shortName(e.group) + (e.mine ? " (you)" : "");
+        c.append(led, tn); names.appendChild(c);
+      }
+      lbl.append(nm, p, names);
+      col.append(amt, stack, lbl); chart.appendChild(col);
+    });
+    scroll.appendChild(chart); area.append(yaxis, scroll); list.appendChild(area);
+    scroll.scrollLeft = oldScroll;   // keep the place when other teams' answers arrive
+    if (reopen) { const again = [...list.querySelectorAll(".tipable")].find((x) => x.dataset.team === reopen); if (again) showTip(again); }
+    /* legend removed: names now sit under their bar
+    const legend = document.createElement("div"); legend.className = "vlegend";
+    teams.slice().sort((a, b) => a.group.localeCompare(b.group, "en", { numeric: true })).forEach((e) => {
+      const why = String(e.alts[current].value.why || "").slice(0, WHY_MAX);
+      const c = document.createElement("button"); c.type = "button"; c.className = "tchip tipable" + (e.mine ? " me" : "");
+      c.dataset.team = e.group + " → " + cfg.options[e.alts[current].value.c]; c.dataset.why = why || "(no reason given)";
+      c.setAttribute("aria-label", e.group + " voted " + cfg.options[e.alts[current].value.c] + ": " + (why || "no reason given"));
+      const led = document.createElement("span"); led.className = "led"; const colr = groupColor(e.group); led.style.background = colr; led.style.color = colr;
+      const nm = document.createElement("span"); nm.textContent = shortName(e.group) + (e.mine ? " (you)" : "");
+      c.append(led, nm); legend.appendChild(c);
+    });
+    */
+  }
+  // tooltip with a team's reason
+  const tip = $("tip"); let tipFor = null;
+  function showTip(el) {
+    tip.replaceChildren();
+    const b = document.createElement("b"); b.textContent = el.dataset.team;
+    const s = document.createElement("span"); s.textContent = "“" + el.dataset.why + "”";
+    tip.classList.toggle("long", !!el.dataset.long);
+    tip.append(b, s); tip.hidden = false; tipFor = el;
+    const r = el.getBoundingClientRect();
+    const x = Math.min(innerWidth - tip.offsetWidth - 8, Math.max(8, r.left));
+    let y = r.top - tip.offsetHeight - 8; if (y < 8) y = r.bottom + 8;
+    y = Math.max(8, Math.min(y, innerHeight - tip.offsetHeight - 8));   // long answers: keep the box on screen
+    tip.style.left = x + "px"; tip.style.top = y + "px";
+  }
+  function hideTip() { tip.hidden = true; if (tipFor) tipFor.classList.remove("open"); tipFor = null; }
+  document.addEventListener("mouseover", (e) => { const c = e.target.closest && e.target.closest(".tipable"); if (c) showTip(c); });
+  document.addEventListener("mouseout", (e) => { const c = e.target.closest && e.target.closest(".tipable"); if (c && !(e.relatedTarget && c.contains(e.relatedTarget))) hideTip(); });
+  document.addEventListener("focusin", (e) => { const c = e.target.closest && e.target.closest(".tipable"); if (c) showTip(c); });
+  document.addEventListener("focusout", (e) => { if (e.target.closest && e.target.closest(".tipable")) hideTip(); });
+  document.addEventListener("click", (e) => {
+    const c = e.target.closest && e.target.closest(".tipable");
+    if (!c) { if (tipFor) hideTip(); return; }
+    if (matchMedia("(hover: hover)").matches) return;   // mouse users already see it on hover
+    if (tipFor === c && c.classList.contains("open")) { hideTip(); } else { showTip(c); c.classList.add("open"); }
+  });
+  addEventListener("scroll", hideTip, { capture: true, passive: true });   // also catches the chart and scoreboard scrolling
+  $("voteForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (saving) return;
+    if (lockedFor(current)) { voteStatus("This task is closed right now.", "err"); render(); return; }
+    const why = $("voteWhy").value.trim().replace(/\s+/g, " ");
+    if (voteChoice === null) { voteStatus("Pick one option first.", "err"); return; }
+    if (why.length < 3) { voteStatus("Write a short explanation of why you chose it.", "err"); $("voteWhy").focus(); return; }
+    { const bad = findBadWord(why); if (bad) { voteStatus(rephrase(bad), "err"); $("voteWhy").focus(); return; } }
+    const n = current, c = voteChoice;
+    saving = true; $("voteSend").disabled = true;
+    try {
+      await saveDoc((b) => { b.group = myGroup(); b.answers[n] = { c, why: why.slice(0, WHY_MAX), v: VOTES[n].version || 1 }; b.updated[n] = new Date().toISOString(); });
+      editing = false; voteStatus("", "");
+    } catch (err) { writeError(err, $("voteStatus")); }
+    finally { saving = false; sendButtons(); render(); }
+  });
+  $("voteEdit").addEventListener("click", () => {
+    const mine = myAnswer(current); editing = true;
+    if (mine) { voteChoice = mine.c; $("voteWhy").value = mine.why || ""; }
+    render(); $("voteWhy").focus();
+  });
+  $("voteCancel").addEventListener("click", () => { editing = false; voteStatus("", ""); render(); });
+
+  // ---------- written-answer task ----------
+  let textTask = null;
+  function textStatus(t, kind) { const s = $("textStatus"); s.textContent = t; s.className = "status" + (kind ? " " + kind : ""); }
+  function updateCount() { $("textCount").textContent = $("textAnswer").value.length + " / " + TEXT_MAX; }
+  $("textAnswer").addEventListener("input", updateCount);
+  function renderText() {
+    const mine = myAnswer(current);
+    $("textForm").hidden = !(mine === null || editing);
+    $("textResults").hidden = mine === null;
+    $("textCancel").hidden = !(mine !== null && editing);
+    if (textTask !== current) { textTask = current; $("textAnswer").value = mine ? mine.text : ""; updateCount(); textStatus("", ""); }
+    if (mine === null) return;
+    const board = $("textBoard");
+    const reopen = !tip.hidden && tipFor ? tipFor.dataset.team : null;
+    board.replaceChildren(); hideTip();
+    const teams = [...groupAnswers().values()].filter((e) => e.alts[current])
+      .sort((a, b) => String(a.alts[current].at).localeCompare(String(b.alts[current].at)));
+    teams.forEach((e, i) => {
+      const text = String(e.alts[current].value.text || "").slice(0, TEXT_MAX);
+      const n = document.createElement("button"); n.type = "button"; n.className = "note tipable" + (e.mine ? " me" : "");
+      n.style.setProperty("--tc", groupColor(e.group)); n.style.setProperty("--tilt", ((i % 3) - 1) * 1.2 + "deg");
+      n.dataset.team = e.group; n.dataset.why = text; n.dataset.long = "1";
+      n.setAttribute("aria-label", e.group + ": " + text);
+      const pin = document.createElement("span"); pin.className = "pin"; pin.setAttribute("aria-hidden", "true");
+      const nm = document.createElement("span"); nm.textContent = shortName(e.group);
+      const words = text.trim().split(/\s+/).filter(Boolean).length;
+      const meta = document.createElement("span"); meta.className = "meta"; meta.textContent = words + (words === 1 ? " word" : " words");
+      n.append(pin, nm, meta);
+      if (e.mine) { const y = document.createElement("span"); y.className = "you"; y.textContent = "your team"; n.appendChild(y); }
+      board.appendChild(n);
+    });
+    $("textCountAll").textContent = teams.length + (teams.length === 1 ? " team has" : " teams have") + " pinned an answer.";
+    if (reopen) { const again = [...board.querySelectorAll(".tipable")].find((x) => x.dataset.team === reopen); if (again) showTip(again); }
+  }
+  $("textForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (saving) return;
+    if (lockedFor(current)) { textStatus("This task is closed right now.", "err"); render(); return; }
+    const text = $("textAnswer").value.trim();
+    if (text.length < 5) { textStatus("Write your answer before pinning it.", "err"); $("textAnswer").focus(); return; }
+    { const bad = findBadWord(text); if (bad) { textStatus(rephrase(bad), "err"); $("textAnswer").focus(); return; } }
+    const n = current;
+    saving = true; $("textSend").disabled = true;
+    try {
+      await saveDoc((b) => { b.group = myGroup(); b.answers[n] = { text: text.slice(0, TEXT_MAX), v: 1 }; b.updated[n] = new Date().toISOString(); });
+      editing = false; textStatus("", "");
+    } catch (err) { writeError(err, $("textStatus")); }
+    finally { saving = false; sendButtons(); render(); }
+  });
+  $("textEdit").addEventListener("click", () => {
+    const mine = myAnswer(current); editing = true; render();
+    if (mine) { $("textAnswer").value = mine.text; updateCount(); }
+    $("textAnswer").focus();
+  });
+  $("textCancel").addEventListener("click", () => { editing = false; textStatus("", ""); render(); });
+
+  // ---------- what students may do right now (closed tasks, hidden answers, pause) ----------
+  function describeAnswer(n, v) {
+    if (TYPES[n] === "vote") return "“" + (VOTES[n].options[v.c] || "?") + "”";
+    if (TYPES[n] === "text") return "pinned to the board";
+    return "€" + fmt(v) + " (" + amountPts(n, v) + " pts)";
+  }
+  function applyTaskState() {
+    if ($("appView").hidden) return;
+    const n = current, t = settings.tasks[n], kind = TYPES[n];
+    if (!t) return;
+    const ids = kind === "vote" ? ["voteForm", "voteResults", "voteEdit"] : kind === "text" ? ["textForm", "textResults", "textEdit"] : ["answerForm", "results", "editBtn"];
+    const mine = myAnswer(n);
+    const locked = lockedFor(n);
+    const hide = t.hidden && !isAdmin;
+    const cn = $("closedNote"), hn = $("hiddenNote");
+    cn.hidden = true; hn.hidden = true; hn.replaceChildren();
+    if (locked) {
+      $(ids[0]).hidden = true; $(ids[2]).hidden = true;
+      cn.textContent = settings.paused ? "The teacher has paused answering for now." : mine === null ? "This task is closed right now, so it can't be answered." : "This task is closed, so answers can't be changed.";
+      cn.hidden = false;
+    } else {
+      $(ids[2]).hidden = false;
+    }
+    if (hide && mine !== null) {
+      $(ids[1]).hidden = true;
+      if (!(editing && !locked)) {
+        hn.appendChild(el("span", null, "Your answer is saved: " + describeAnswer(n, mine) + ". The teacher will show everyone's answers later. "));
+        if (!locked) { const b = el("button", "linkbtn", "Change answer"); b.type = "button"; b.addEventListener("click", () => $(ids[2]).click()); hn.appendChild(b); }
+        hn.hidden = false;
+      }
+    }
+  }
+  function renderAnnouncement() {
+    const a = $("announce"); const msg = (settings.announcement || "").trim();
+    a.textContent = msg; a.hidden = !msg;
+  }
+  function updateMeterVisibility() {
+    if (!$("lockView").hidden || !$("adminView").hidden) { $("meter").hidden = true; return; }
+    $("meter").hidden = !(settings.showScoreboard || isAdmin);
+  }
+
+  // ---------- teacher (admin) panel ----------
+  let isAdmin = false, adminPane = "overview", adminCanSave = false, editDocId = null, confirmDel = null, teamQuery = "", dataBuilt = false;
+  const dirty = { tasks: false, game: false };
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = text; return e; }
+  function ago(iso) {
+    const t = Date.parse(iso); if (!t) return "";
+    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.floor(s / 60) + " min ago";
+    if (s < 86400) return Math.floor(s / 3600) + " h ago";
+    return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  }
+  const DENY = () => (window.ANSWER_BOARD_ADMIN ? "Sign in with the teacher account to save changes." : "Changes can only be saved from the claude.ai account that owns this page.");
+  function adminFlash(text, kind) { const f = $("adminFlash"); f.textContent = text || ""; f.className = "status flash" + (kind ? " " + kind : ""); }
+  function setSt(node, text, kind) { node.textContent = text; node.className = "status" + (kind ? " " + kind : ""); }
+  function fieldLabel(text) { const l = el("label", "fl"); l.appendChild(el("span", null, text)); return l; }
+  function check(text, on) { const label = el("label", "check"); const input = el("input"); input.type = "checkbox"; input.checked = on; label.append(input, el("span", null, text)); return { label, input }; }
+  function numField(text, val, min, max) { const label = fieldLabel(text); const input = el("input", "field sm"); input.type = "number"; input.min = min; input.max = max; input.step = "any"; input.value = val; label.appendChild(input); return { label, input }; }
+  function miniBtn(text, kind, fn) { const b = el("button", "mini" + (kind ? " " + kind : ""), text); b.type = "button"; b.addEventListener("click", fn); return b; }
+  function pill(text, on, fn) { const b = el("button", "pill " + (on ? "on" : "off"), text); b.type = "button"; b.addEventListener("click", fn); return b; }
+  function cellText(n, v) {
+    if (TYPES[n] === "vote") return VOTES[n].options[v.c] || "?";
+    if (TYPES[n] === "text") return v.text.length > 60 ? v.text.slice(0, 60) + "…" : v.text;
+    return "€" + fmt(v);
+  }
+  // live "keywords found" line under an explanation in the team editor
+  function kwInfo(n, input, select) {
+    const s = el("small", "sub kwinfo");
+    const upd = () => {
+      if (!hasKeywords(n)) { s.textContent = ""; return; }
+      const c = select ? (select.value === "" ? null : Number(select.value)) : undefined;
+      const m = matchedKeywords(n, input.value, c);
+      s.textContent = m.length ? "Keywords found: " + m.join(", ") + " → " + keywordPts(n, input.value, c) + " pts" : "No keywords found → 0 pts";
+    };
+    input.addEventListener("input", upd); if (select) select.addEventListener("change", upd); upd();
+    return s;
+  }
+  function docPoints(d) { let t = 0; for (const n of ALTS) { const v = d.data.answers && d.data.answers[n]; if (validAnswer(n, v)) t += ptsFor(n, v); } return t; }
+  function lastAnswer(d) { return Object.values(d.data.updated || {}).map(String).sort().pop() || ""; }
+
+  async function refreshAdminRights() {
+    let ok = false;
+    try { ok = !!(db && user && typeof user.isOwner === "function" && (await user.isOwner())); } catch (e) { ok = false; }
+    adminCanSave = ok;
+    const a = $("adminAuth"), A = window.ANSWER_BOARD_ADMIN, fb = !!A, byCode = !!(A && A.usingCode && A.usingCode());
+    a.hidden = false;
+    a.classList.toggle("ok", ok);
+    a.textContent = !db ? "The answer database can't be reached, so nothing can be changed right now."
+      : ok ? (byCode ? "Admin code accepted. Your changes are saved for everyone." : fb ? "Signed in as the teacher. Your changes are saved for everyone." : "You own this page, so your changes are saved for everyone.")
+      : (fb ? "You can look around, but saving needs the database's admin code check (run supabase-admin-code.sql in Supabase's SQL Editor) or the teacher account below." : "You can look around, but changes can only be saved from the claude.ai account that owns this page.");
+    $("adminSignIn").hidden = !(fb && db && !ok);
+    $("adminSignOut").hidden = !(fb && ok && !byCode);
+  }
+  async function saveSettings(mutator, okText) {
+    if (!db) { adminFlash("The answer database can't be reached.", "err"); return false; }
+    if (!adminCanSave) { adminFlash(DENY(), "err"); return false; }
+    const next = JSON.parse(JSON.stringify(settings));
+    mutator(next);
+    const clean = sanitizeSettings(next);
+    try {
+      await db.collection("config").doc("settings").set(clean);
+      settings = clean; applySettings(); render();
+      adminFlash(okText || "Saved.", "ok");
+      if (adminPane === "overview") renderOverview();
+      return true;
+    } catch (e) { adminFlash("Couldn't save. " + DENY(), "err"); return false; }
+  }
+
+  function enterAdmin() {
+    for (const id of ["lockView", "startView", "appView"]) $(id).hidden = true;
+    $("adminView").hidden = false; $("meter").hidden = true; hideTip();
+    renderAdmin(true);
+    refreshAdminRights().then(() => renderAdmin(false));
+  }
+  function leaveAdminToStudent() { $("adminView").hidden = true; showStart(); updateMeterVisibility(); render(); }
+  function lockAgain() {
+    isAdmin = false; adminCanSave = false; closeEditor(); $("toAdmin").hidden = true; $("startToAdmin").hidden = true;
+    if (window.ANSWER_BOARD_ADMIN && window.ANSWER_BOARD_ADMIN.forget) window.ANSWER_BOARD_ADMIN.forget();
+    for (const id of ["adminView", "startView", "appView"]) $(id).hidden = true;
+    $("lockView").hidden = false; $("meter").hidden = true; $("lockInput").focus();
+  }
+  function renderAdmin(full) {
+    if ($("adminView").hidden) return;
+    document.querySelectorAll("#adminTabs [data-pane]").forEach((b) => { if (b.dataset.pane === adminPane) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+    for (const p of ["overview", "teams", "tasks", "game", "data"]) $("pane-" + p).hidden = p !== adminPane;
+    if (adminPane === "overview") renderOverview();
+    if (adminPane === "teams") renderTeams();
+    if (adminPane === "tasks" && (full || !dirty.tasks)) renderTasks();
+    if (adminPane === "game" && (full || !dirty.game)) renderGame();
+    if (adminPane === "data") renderData(full);
+  }
+
+  // Overview: numbers at a glance, open/close tasks, latest answers
+  function renderOverview() {
+    const pane = $("pane-overview"); pane.replaceChildren();
+    const teams = [...groupAnswers().values()];
+    const { leader } = standings();
+    const answers = teams.reduce((s, e) => s + Object.keys(e.alts).length, 0);
+    const tiles = el("div", "tiles");
+    const tile = (k, v, s) => { const t = el("div", "tile"); t.append(el("div", "k", k), el("div", "v", v)); if (s) t.appendChild(el("div", "s", s)); tiles.appendChild(t); };
+    tile("Teams", String(teams.length), docs.length > teams.length ? docs.length + " devices" : "joined so far");
+    tile("Answers", String(answers), "of " + teams.length * ALTS.length + " possible");
+    tile("Leader", leader ? String(leader.total) : "–", leader ? leader.group : "No points yet");
+    tile("Answering", settings.paused ? "Paused" : "Open", settings.paused ? "Nobody can answer" : "Open tasks can be answered");
+    pane.appendChild(tiles);
+
+    const card = el("div", "acard");
+    card.append(el("h3", null, "Tasks"), el("p", "sub", "Click a switch to change it for everyone right away."));
+    for (const n of ALTS) {
+      const t = settings.tasks[n];
+      const count = teams.filter((e) => e.alts[n]).length;
+      const row = el("div", "trow");
+      const name = el("div", "tname", "Task " + n + " · " + t.title);
+      name.appendChild(el("small", null, TYPE_NAMES[TYPES[n]] + " · " + count + " of " + teams.length + " teams answered"));
+      const pills = el("div", "pills");
+      pills.append(
+        pill(t.closed ? "Closed" : "Open", !t.closed, () => saveSettings((s) => { s.tasks[n].closed = !t.closed; }, "Task " + n + (t.closed ? " is open again." : " is closed."))),
+        pill(t.hidden ? "Answers hidden" : "Answers visible", !t.hidden, () => saveSettings((s) => { s.tasks[n].hidden = !t.hidden; }, "Task " + n + (t.hidden ? ": students can see each other's answers." : ": answers are hidden from students."))));
+      const bar = el("div", "tbar"); const f = el("span"); f.style.width = (teams.length ? Math.round((count / teams.length) * 100) : 0) + "%"; bar.appendChild(f);
+      row.append(name, pills, bar); card.appendChild(row);
+    }
+    pane.appendChild(card);
+
+    const g = el("div", "acard");
+    g.append(el("h3", null, "Whole game"));
+    const gp = el("div", "pills left");
+    gp.append(
+      pill(settings.paused ? "Answering paused" : "Answering open", !settings.paused, () => saveSettings((s) => { s.paused = !settings.paused; }, settings.paused ? "Answering is open again." : "Answering is paused for everyone.")),
+      pill(settings.showScoreboard ? "Scoreboard shown" : "Scoreboard hidden", settings.showScoreboard, () => saveSettings((s) => { s.showScoreboard = !settings.showScoreboard; }, settings.showScoreboard ? "The scoreboard is hidden from students." : "The scoreboard is shown to students.")));
+    g.appendChild(gp);
+    if (settings.announcement) g.appendChild(el("p", "sub", "Message on screen: “" + settings.announcement + "”"));
+    pane.appendChild(g);
+
+    const act = el("div", "acard"); act.appendChild(el("h3", null, "Latest answers"));
+    const items = [];
+    for (const d of docs) {
+      const u = d.data.updated || {};
+      for (const n of ALTS) { const v = d.data.answers && d.data.answers[n]; if (validAnswer(n, v) && u[n]) items.push({ at: String(u[n]), team: d.data.group || "(no team name)", n, v }); }
+    }
+    items.sort((a, b) => b.at.localeCompare(a.at));
+    const ul = el("ul", "activity");
+    items.slice(0, 12).forEach((it) => { const li = el("li"); li.append(el("span", "when", ago(it.at)), el("b", null, shortName(it.team)), el("span", null, "Task " + it.n + ": " + cellText(it.n, it.v))); ul.appendChild(li); });
+    if (!items.length) ul.appendChild(el("li", "sub", "No answers yet."));
+    act.appendChild(ul); pane.appendChild(act);
+  }
+
+  // Teams: every device that joined, with all its answers; edit or delete
+  function renderTeams() {
+    const pane = $("pane-teams");
+    if (!$("teamTable")) {
+      pane.replaceChildren();
+      const top = el("div", "acard");
+      top.append(el("h3", null, "Teams and answers"), el("p", "sub", "Each row is one device. Edit fixes a team's name, colour or answers. Delete removes the row and all its answers."));
+      const q = el("input", "field sm"); q.type = "search"; q.placeholder = "Search teams"; q.setAttribute("aria-label", "Search teams"); q.value = teamQuery;
+      q.addEventListener("input", () => { teamQuery = q.value.trim().toLowerCase(); renderTeamTable(); });
+      top.appendChild(q);
+      const ed = el("div"); ed.id = "teamEditor";
+      const tw = el("div", "table-wrap"); tw.id = "teamTable";
+      pane.append(top, ed, tw);
+    }
+    renderTeamTable();
+    if (editDocId && !docs.some((d) => d.id === editDocId)) closeEditor();
+  }
+  function renderTeamTable() {
+    const wrap = $("teamTable"); if (!wrap) return;
+    const keep = wrap.scrollLeft; wrap.replaceChildren();
+    const nameCount = {};
+    docs.forEach((d) => { const k = gkey(d.data.group || ""); nameCount[k] = (nameCount[k] || 0) + 1; });
+    const rows = docs.filter((d) => !teamQuery || String(d.data.group || "").toLowerCase().includes(teamQuery))
+      .map((d) => ({ d, pts: docPoints(d), last: lastAnswer(d) }))
+      .sort((a, b) => b.pts - a.pts || String(a.d.data.group || "").localeCompare(String(b.d.data.group || ""), "en", { numeric: true }));
+    const table = el("table", "atable");
+    const head = el("tr");
+    ["Team", "Points", ...ALTS.map((n) => "Task " + n), "Last answer", ""].forEach((h, i) => head.appendChild(el("th", i === 1 ? "num" : null, h)));
+    const thead = el("thead"); thead.appendChild(head); table.appendChild(thead);
+    const tb = el("tbody");
+    if (!rows.length) { const tr = el("tr"); const td = el("td", "cell empty", docs.length ? "No team matches your search." : "No teams have joined yet."); td.colSpan = ALTS.length + 4; tr.appendChild(td); tb.appendChild(tr); }
+    for (const { d, pts, last } of rows) {
+      const tr = el("tr"); if (d.id === editDocId) tr.className = "editing";
+      const name = el("td"); const w = el("div", "tw");
+      const led = el("span", "led"); const c = groupColor(d.data.group || "x"); led.style.background = c; led.style.color = c;
+      w.append(led, el("span", null, d.data.group || "(no team name)"));
+      if (nameCount[gkey(d.data.group || "")] > 1) w.appendChild(el("small", null, "shared name"));
+      name.appendChild(w);
+      tr.append(name, el("td", "num", String(pts)));
+      for (const n of ALTS) {
+        const v = d.data.answers && d.data.answers[n]; const ok = validAnswer(n, v);
+        const td = el("td"); const cell = el("div", "cell" + (ok ? "" : " empty"), ok ? cellText(n, v) : "–");
+        if (ok && TYPES[n] === "vote") cell.title = VOTES[n].options[v.c] + ": " + (v.why || "") + (hasKeywords(n) ? "\nKeywords: " + (matchedKeywords(n, v.why, v.c).join(", ") || "none") + " (" + keywordPts(n, v.why, v.c) + " pts)" : "");
+        if (ok && TYPES[n] === "text") cell.title = v.text;
+        td.appendChild(cell); tr.appendChild(td);
+      }
+      tr.appendChild(el("td", "cell", last ? ago(last) : "–"));
+      const acts = el("td"); const box = el("div", "acts");
+      if (confirmDel === d.id) box.append(el("span", "sub", "Delete this row?"), miniBtn("Yes, delete", "danger", () => deleteTeamDoc(d.id)), miniBtn("Keep", "", () => { confirmDel = null; renderTeamTable(); }));
+      else box.append(miniBtn("Edit", "", () => openEditor(d.id)), miniBtn("Delete", "danger", () => { confirmDel = d.id; renderTeamTable(); }));
+      acts.appendChild(box); tr.appendChild(acts); tb.appendChild(tr);
+    }
+    table.appendChild(tb); wrap.appendChild(table); wrap.scrollLeft = keep;
+  }
+  async function deleteTeamDoc(id) {
+    confirmDel = null;
+    if (!adminCanSave) { adminFlash(DENY(), "err"); renderTeamTable(); return; }
+    try {
+      await db.collection("answers").doc(id).delete();
+      docs = docs.filter((x) => x.id !== id);
+      if (editDocId === id) closeEditor();
+      adminFlash("Deleted.", "ok");
+    } catch (e) { adminFlash("Couldn't delete. " + DENY(), "err"); }
+    renderTeamTable(); render();
+  }
+  function closeEditor() { editDocId = null; const ed = $("teamEditor"); if (ed) ed.replaceChildren(); renderTeamTable(); }
+  function openEditor(id) {
+    const d = docs.find((x) => x.id === id); if (!d) return;
+    editDocId = id; renderTeamTable();
+    const box = $("teamEditor"); box.replaceChildren();
+    const form = el("form", "acard editor"); form.autocomplete = "off";
+    form.appendChild(el("h3", null, "Edit " + (d.data.group || "team")));
+    const g = el("div", "fgrid");
+    const nameL = fieldLabel("Team name"); const nameI = el("input", "field sm"); nameI.maxLength = 40; nameI.value = d.data.group || ""; nameL.appendChild(nameI);
+    const colL = fieldLabel("Colour"); const sw = el("div", "swatches");
+    let col = Number.isInteger(d.data.color) ? d.data.color : teamColorIndex(d.data.group || "x");
+    for (let i = 0; i < COLOR_COUNT; i++) {
+      const b = el("button", "swatch"); b.type = "button"; b.style.setProperty("--c", "var(--g" + i + ")"); b.setAttribute("role", "radio"); b.setAttribute("aria-label", "Colour " + (i + 1)); b.setAttribute("aria-checked", i === col ? "true" : "false");
+      b.addEventListener("click", () => { col = i; sw.querySelectorAll(".swatch").forEach((x, j) => x.setAttribute("aria-checked", j === i ? "true" : "false")); });
+      sw.appendChild(b);
+    }
+    colL.appendChild(sw); g.append(nameL, colL); form.appendChild(g);
+    const inputs = {};
+    for (const n of ALTS) {
+      const v = d.data.answers && d.data.answers[n]; const ok = validAnswer(n, v);
+      const wrap = el("div", "etask"); wrap.appendChild(el("b", null, "Task " + n + " · " + settings.tasks[n].title));
+      if (TYPES[n] === "amount") {
+        const i = el("input", "field sm"); i.inputMode = "decimal"; i.placeholder = "No answer"; i.value = ok ? String(v) : "";
+        wrap.append(i, el("small", "sub", "Leave empty to remove the answer.")); inputs[n] = { amount: i };
+      } else if (TYPES[n] === "vote") {
+        const s = el("select", "field sm"); s.appendChild(new Option("No vote", "")); VOTES[n].options.forEach((o, j) => s.appendChild(new Option(o, String(j)))); s.value = ok ? String(v.c) : "";
+        const w = el("textarea", "field sm"); w.maxLength = WHY_MAX; w.rows = 2; w.placeholder = "Explanation"; w.value = ok ? v.why || "" : "";
+        wrap.append(s, w, kwInfo(n, w, s)); inputs[n] = { sel: s, why: w };
+      } else {
+        const t = el("textarea", "field sm"); t.maxLength = TEXT_MAX; t.rows = 4; t.placeholder = "No answer"; t.value = ok ? v.text : "";
+        wrap.append(t, kwInfo(n, t)); inputs[n] = { text: t };
+      }
+      form.appendChild(wrap);
+    }
+    const st = el("p", "status"); const row = el("div", "row");
+    const save = el("button", "btn", "Save changes"); save.type = "submit";
+    const close = el("button", "btn ghost", "Close"); close.type = "button"; close.addEventListener("click", closeEditor);
+    row.append(save, close); form.append(row, st);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const cur = docs.find((x) => x.id === id);
+      if (!cur) return setSt(st, "This team was deleted in the meantime.", "err");
+      const name = nameI.value.trim().replace(/\s+/g, " ");
+      if (!name) return setSt(st, "Enter a team name.", "err");
+      const now = new Date().toISOString();
+      const body = JSON.parse(JSON.stringify(cur.data)); body.answers = body.answers || {}; body.updated = body.updated || {};
+      body.group = name.slice(0, 40);
+      if (col !== cur.data.color) { body.color = col; body.colorAt = now; }
+      for (const n of ALTS) {
+        const old = body.answers[n]; let next;
+        if (inputs[n].amount) {
+          const raw = inputs[n].amount.value.trim();
+          if (raw) { next = parseNum(raw); if (next === null) { inputs[n].amount.focus(); return setSt(st, "Task " + n + ": enter a number from 0 to 1,000,000, or leave it empty.", "err"); } }
+        } else if (inputs[n].sel) {
+          if (inputs[n].sel.value !== "") next = { c: Number(inputs[n].sel.value), why: inputs[n].why.value.trim().slice(0, WHY_MAX), v: VOTES[n].version || 1 };
+        } else {
+          const t = inputs[n].text.value.trim(); if (t) next = { text: t.slice(0, TEXT_MAX), v: 1 };
+        }
+        if (next === undefined) { delete body.answers[n]; delete body.updated[n]; }
+        else if (JSON.stringify(next) !== JSON.stringify(old)) { body.answers[n] = next; body.updated[n] = now; }
+      }
+      if (!adminCanSave) return setSt(st, DENY(), "err");
+      save.disabled = true;
+      try {
+        await db.collection("answers").doc(id).set(body);
+        const i = docs.findIndex((x) => x.id === id); if (i >= 0) docs[i] = { id, data: cleanDoc(body) };
+        setSt(st, "Saved.", "ok"); renderTeamTable(); render();
+      } catch (err) { setSt(st, "Couldn't save. " + DENY(), "err"); }
+      finally { save.disabled = false; }
+    });
+    box.appendChild(form);
+    form.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  // Tasks: titles, open/closed, visibility, points and vote options
+  function renderTasks() {
+    dirty.tasks = false;
+    const pane = $("pane-tasks"); pane.replaceChildren();
+    pane.appendChild(el("p", "sub", "Change a task's title, whether it is open, and how it gives points. Each task is saved on its own."));
+    for (const n of ALTS) pane.appendChild(taskCard(n));
+  }
+  function taskCard(n) {
+    const t = JSON.parse(JSON.stringify(settings.tasks[n]));
+    const form = el("form", "acard"); form.autocomplete = "off";
+    form.addEventListener("input", () => { dirty.tasks = true; });
+    form.appendChild(el("h3", null, "Task " + n + " · " + TYPE_NAMES[TYPES[n]]));
+    const titleL = fieldLabel("Title"); const title = el("textarea", "field sm"); title.rows = 2; title.maxLength = 200; title.value = t.title; titleL.appendChild(title); form.appendChild(titleL);
+    const open = check("Open for answers", !t.closed), show = check("Students can see each other's answers", !t.hidden);
+    const checks = el("div", "fgrid"); checks.append(open.label, show.label); form.appendChild(checks);
+    let extra = () => ({});
+    if (TYPES[n] === "amount") {
+      const g = el("div", "fgrid");
+      const mp = numField("Points for €0", t.maxPts, 0, 1000), za = numField("Amount that gives 0 points (€)", t.zeroAt, 1, 1000000);
+      g.append(mp.label, za.label); form.append(g, el("p", "sub", "Points fall evenly from the top score at €0 down to 0 points at this amount."));
+      extra = () => ({ maxPts: Number(mp.input.value), zeroAt: Number(za.input.value) });
+    }
+    if (TYPES[n] === "vote") {
+      let opts = t.options.slice(), removed = false;
+      let optKw = t.options.map((_, i) => ((t.kwByOption && t.kwByOption[i]) || []).join("\n"));
+      const optsL = el("div", "fl"); optsL.appendChild(el("span", null, "Options"));
+      const list = el("div", "optlist");
+      const correct = el("select", "field sm");
+      let correctVal = t.correct === null ? "" : String(t.correct);
+      const drawCorrect = () => {
+        correct.replaceChildren(); correct.appendChild(new Option("No right answer (the vote gives no points)", ""));
+        opts.forEach((o, i) => correct.appendChild(new Option(o.trim() || "Option " + (i + 1), String(i))));
+        correct.value = correctVal !== "" && Number(correctVal) < opts.length ? correctVal : ""; correctVal = correct.value;
+      };
+      correct.addEventListener("change", () => { correctVal = correct.value; });
+      const add = miniBtn("Add option", "", () => { if (opts.length >= 6) return; opts.push(""); optKw.push(""); dirty.tasks = true; drawOpts(); drawCorrect(); const last = list.querySelector(".optbox:last-child input"); if (last) last.focus(); });
+      const drawOpts = () => {
+        list.replaceChildren();
+        opts.forEach((o, i) => {
+          const r = el("div", "optrow"); const inp = el("input", "field sm"); inp.value = o; inp.maxLength = 80; inp.placeholder = "Option " + (i + 1); inp.setAttribute("aria-label", "Option " + (i + 1));
+          inp.addEventListener("input", () => { opts[i] = inp.value; drawCorrect(); });
+          const del = miniBtn("Remove", "danger", () => {
+            if (opts.length <= 2) return;
+            opts.splice(i, 1); optKw.splice(i, 1); removed = true; dirty.tasks = true;
+            if (correctVal !== "") { const c = Number(correctVal); correctVal = c === i ? "" : String(c > i ? c - 1 : c); }
+            drawOpts(); drawCorrect();
+          });
+          del.disabled = opts.length <= 2;
+          r.append(inp, del);
+          const ka = el("textarea", "field sm kwopt"); ka.rows = 2; ka.value = optKw[i]; ka.placeholder = "Keywords that only count for this option (one per line)";
+          ka.setAttribute("aria-label", "Keywords for option " + (i + 1)); ka.addEventListener("input", () => { optKw[i] = ka.value; });
+          const box = el("div", "optbox"); box.append(r, ka); list.appendChild(box);
+        });
+        add.disabled = opts.length >= 6;
+      };
+      drawOpts(); drawCorrect();
+      optsL.append(list, add); form.appendChild(optsL);
+      const g = el("div", "fgrid"); const cL = fieldLabel("Right answer"); cL.appendChild(correct);
+      const mp = numField("Points for the right answer", t.maxPts, 0, 1000);
+      g.append(cL, mp.label); form.append(g, el("p", "sub", "Renaming or adding options keeps the votes. Removing an option clears this task's votes, because the options after it move up."));
+      const splitKw = (s) => s.split(/[\n,;]+/).map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean);
+      extra = () => ({ options: opts.map((o) => o.trim()), correct: correct.value === "" ? null : Number(correct.value), maxPts: Number(mp.input.value), removed,
+        kwByOption: Object.fromEntries(optKw.map((s, i) => [i, splitKw(s)])) });
+    }
+    let kwExtra = () => ({});
+    if (TYPES[n] === "vote" || TYPES[n] === "text") {
+      const kwL = fieldLabel(TYPES[n] === "vote" ? "Keywords that count whatever the team voted (one per line, or separated by commas)" : "Keywords that give points (one per line, or separated by commas)");
+      const kw = el("textarea", "field sm"); kw.rows = 3; kw.value = (t.keywords || []).join("\n"); kw.placeholder = "wind\nspot price\nsolar + midday";
+      kwL.appendChild(kw);
+      const g2 = el("div", "fgrid");
+      const kp = numField("Points per keyword", t.kwPoints ?? 10, 0, 1000), km = numField("Most points from keywords", t.kwMax ?? 100, 0, 1000);
+      g2.append(kp.label, km.label);
+      form.append(kwL, g2, el("p", "sub", "Each keyword found in a team's " + (TYPES[n] === "vote" ? "explanation" : "answer") + " gives points, counted once per keyword. Capital letters and punctuation don't matter, and a keyword also matches longer words that start with it (wind matches windy). To give points only when words appear together, join them with +, for example solar + midday. Keywords written under an option only count for teams that voted for that option. Students never see the keywords."));
+      kwExtra = () => ({ keywords: kw.value.split(/[\n,;]+/).map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean), kwPoints: Number(kp.input.value), kwMax: Number(km.input.value) });
+    }
+    if (TYPES[n] === "text") form.appendChild(el("p", "sub", "Other teams read written answers on the answer board."));
+    const st = el("p", "status"); const row = el("div", "row"); const save = el("button", "btn", "Save task " + n); save.type = "submit"; row.appendChild(save);
+    form.append(row, st);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const ttl = title.value.trim().replace(/\s+/g, " ");
+      if (!ttl) return setSt(st, "Give the task a title.", "err");
+      const x = extra(), k = kwExtra();
+      if (k.keywords) {
+        if (!(k.kwPoints >= 0 && k.kwPoints <= 1000) || !(k.kwMax >= 0 && k.kwMax <= 1000)) return setSt(st, "Keyword points must be between 0 and 1,000.", "err");
+        if (k.keywords.length > 30) return setSt(st, "Use at most 30 keywords.", "err");
+        if (k.keywords.some((w) => w.length > 80)) return setSt(st, "Keep each keyword under 80 characters.", "err");
+      }
+      if (TYPES[n] === "amount") {
+        if (!(x.maxPts >= 0 && x.maxPts <= 1000)) return setSt(st, "Points for €0 must be between 0 and 1,000.", "err");
+        if (!(x.zeroAt >= 1 && x.zeroAt <= 1000000)) return setSt(st, "The amount that gives 0 points must be between €1 and €1,000,000.", "err");
+      }
+      if (TYPES[n] === "vote") {
+        if (x.options.some((o) => !o)) return setSt(st, "Fill in every option, or remove the empty one.", "err");
+        if (new Set(x.options.map((o) => o.toLowerCase())).size !== x.options.length) return setSt(st, "Two options have the same text.", "err");
+        if (!(x.maxPts >= 0 && x.maxPts <= 1000)) return setSt(st, "Points must be between 0 and 1,000.", "err");
+        if (Object.values(x.kwByOption).some((a) => a.length > 30)) return setSt(st, "Use at most 30 keywords per option.", "err");
+        if (Object.values(x.kwByOption).some((a) => a.some((w) => w.length > 80))) return setSt(st, "Keep each keyword under 80 characters.", "err");
+      }
+      save.disabled = true;
+      const ok = await saveSettings((s) => {
+        const tt = s.tasks[n]; tt.title = ttl; tt.closed = !open.input.checked; tt.hidden = !show.input.checked;
+        if (TYPES[n] === "amount") { tt.maxPts = Math.round(x.maxPts); tt.zeroAt = x.zeroAt; }
+        if (TYPES[n] === "vote") { if (x.removed) tt.version = (tt.version || 1) + 1; tt.options = x.options; tt.correct = x.correct; tt.maxPts = Math.round(x.maxPts); tt.kwByOption = x.kwByOption; }
+        if (k.keywords) { tt.keywords = k.keywords; tt.kwPoints = Math.round(k.kwPoints); tt.kwMax = Math.round(k.kwMax); }
+      }, "Task " + n + " saved.");
+      save.disabled = false;
+      if (ok) { dirty.tasks = false; renderTasks(); } else setSt(st, $("adminFlash").textContent, "err");
+    });
+    return form;
+  }
+
+  // Game: points to win, pause, scoreboard, message, passwords
+  function renderGame() {
+    dirty.game = false;
+    const pane = $("pane-game"); pane.replaceChildren();
+    const markDirty = () => { dirty.game = true; };
+
+    const c1 = el("form", "acard"); c1.autocomplete = "off"; c1.addEventListener("input", markDirty);
+    c1.appendChild(el("h3", null, "Game rules"));
+    const g = el("div", "fgrid"); const goal = numField("Points needed to win", settings.goal, 1, 100000); g.appendChild(goal.label); c1.appendChild(g);
+    const maxNow = ALTS.reduce((s, n) => s + maxPtsFor(n), 0);
+    c1.appendChild(el("p", "sub", "With the current tasks a team can get at most " + maxNow + " points." + (maxNow < settings.goal ? " Nobody can reach " + settings.goal + " yet." : "")));
+    const paused = check("Pause all answering", settings.paused), board = check("Show the scoreboard to students", settings.showScoreboard);
+    c1.append(paused.label, board.label);
+    const st1 = el("p", "status"); const r1 = el("div", "row"); const s1 = el("button", "btn", "Save game rules"); s1.type = "submit"; r1.appendChild(s1); c1.append(r1, st1);
+    c1.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const gv = Number(goal.input.value);
+      if (!(gv >= 1 && gv <= 100000)) return setSt(st1, "Enter how many points are needed to win (1 to 100,000).", "err");
+      s1.disabled = true;
+      const ok = await saveSettings((s) => { s.goal = Math.round(gv); s.paused = paused.input.checked; s.showScoreboard = board.input.checked; }, "Game rules saved.");
+      s1.disabled = false; if (ok) renderGame(); else setSt(st1, $("adminFlash").textContent, "err");
+    });
+    pane.appendChild(c1);
+
+    const c2 = el("form", "acard"); c2.autocomplete = "off"; c2.addEventListener("input", markDirty);
+    c2.append(el("h3", null, "Message to everyone"), el("p", "sub", "Shown at the top of every student's screen until you clear it."));
+    const msg = el("textarea", "field sm"); msg.maxLength = 300; msg.rows = 3; msg.value = settings.announcement; msg.placeholder = "For example: 5 minutes left on Task 3!"; msg.setAttribute("aria-label", "Message to everyone");
+    const st2 = el("p", "status"); const r2 = el("div", "row");
+    const s2 = el("button", "btn", "Show message"); s2.type = "submit";
+    const clr = el("button", "btn ghost", "Clear message"); clr.type = "button";
+    r2.append(s2, clr); c2.append(msg, r2, st2);
+    c2.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = msg.value.trim();
+      const ok = await saveSettings((s) => { s.announcement = text; }, text ? "The message is shown to everyone." : "Message cleared.");
+      if (ok) renderGame(); else setSt(st2, $("adminFlash").textContent, "err");
+    });
+    clr.addEventListener("click", async () => { const ok = await saveSettings((s) => { s.announcement = ""; }, "Message cleared."); if (ok) renderGame(); else setSt(st2, $("adminFlash").textContent, "err"); });
+    pane.appendChild(c2);
+
+    const c3 = el("form", "acard"); c3.autocomplete = "off"; c3.addEventListener("input", markDirty);
+    c3.append(el("h3", null, "Passwords"), el("p", "sub", "Change the password students use, or your admin code. Write new ones down: they can't be shown again."));
+    const g3 = el("div", "fgrid");
+    const sp = fieldLabel("New student password"); const spi = el("input", "field sm"); spi.autocomplete = "off"; spi.placeholder = "Leave empty to keep it"; sp.appendChild(spi);
+    const ap = fieldLabel("New admin code"); const api = el("input", "field sm"); api.autocomplete = "off"; api.placeholder = "Leave empty to keep it"; ap.appendChild(api);
+    g3.append(sp, ap); c3.appendChild(g3);
+    c3.appendChild(el("p", "sub", (settings.codes.student ? "Students use a password you set." : "Students use the original password.") + " " + (window.ANSWER_BOARD_ADMIN && window.ANSWER_BOARD_ADMIN.changeCode ? "The admin code is kept secret in the database." : settings.codes.admin ? "You use an admin code you set." : "You use the original admin code.")));
+    const st3 = el("p", "status"); const r3 = el("div", "row"); const s3 = el("button", "btn", "Save passwords"); s3.type = "submit"; r3.appendChild(s3); c3.append(r3, st3);
+    c3.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const a = spi.value.trim().replace(/^#/, ""), b = api.value.trim().replace(/^#/, "");
+      if (!a && !b) return setSt(st3, "Type a new password or admin code first.", "err");
+      if ((a && a.length < 4) || (b && b.length < 4)) return setSt(st3, "Use at least 4 characters.", "err");
+      const ha = a ? await hashPass(a) : null, hb = b ? await hashPass(b) : null;
+      const newStudent = ha || settings.codes.student || PASS_HASH, newAdmin = hb || settings.codes.admin || ADMIN_HASH;
+      if (newStudent === newAdmin) return setSt(st3, "The student password and the admin code must be different.", "err");
+      const A = window.ANSWER_BOARD_ADMIN, viaDb = !!(A && A.changeCode);
+      if (b && viaDb && !(A.usingCode && A.usingCode())) return setSt(st3, "To change the admin code, lock the page and come back in with the admin code.", "err");
+      if (!adminCanSave) return setSt(st3, DENY(), "err");
+      s3.disabled = true;
+      const msg = "Saved." + (a ? " Students now use the new password." : "") + (b ? " Use your new admin code next time." : "");
+      if (b && viaDb && !(await A.changeCode(b).catch(() => false))) { s3.disabled = false; return setSt(st3, "Couldn't change the admin code. Nothing was changed. Try again.", "err"); }
+      let ok = true;
+      if (ha || (hb && !viaDb)) ok = await saveSettings((s) => { if (ha) s.codes.student = ha; if (hb && !viaDb) s.codes.admin = hb; }, msg);
+      else adminFlash(msg, "ok");
+      s3.disabled = false; if (ok) renderGame(); else setSt(st3, $("adminFlash").textContent, "err");
+    });
+    pane.appendChild(c3);
+  }
+
+  // Data: export, new round, restore settings
+  function renderData(full) {
+    const pane = $("pane-data");
+    if (!dataBuilt || full) {
+      dataBuilt = true; pane.replaceChildren();
+      const c1 = el("div", "acard");
+      c1.append(el("h3", null, "Export results"), el("p", "sub", "Copy every team's answers as a table and paste it into Excel or Google Sheets."));
+      const ta = el("textarea", "field sm mono"); ta.id = "exportBox"; ta.rows = 8; ta.readOnly = true; ta.setAttribute("aria-label", "Results as a table");
+      const st = el("p", "status"); const r = el("div", "row"); const cp = el("button", "btn", "Copy table"); cp.type = "button";
+      cp.addEventListener("click", () => {
+        const txt = $("exportBox").value;
+        const fail = () => { $("exportBox").select(); setSt(st, "Press Ctrl+C to copy the selected table.", ""); };
+        try { navigator.clipboard.writeText(txt).then(() => setSt(st, "Copied. Paste it into a spreadsheet.", "ok"), fail); } catch (e) { fail(); }
+      });
+      r.appendChild(cp); c1.append(ta, r, st); pane.appendChild(c1);
+
+      const c2 = el("form", "acard danger-zone"); c2.autocomplete = "off";
+      c2.append(el("h3", null, "Start a new round"), el("p", "sub", "Deletes every team and all answers. Titles, settings and passwords stay. This can't be undone."));
+      const lab = fieldLabel("Type RESET to confirm"); const ci = el("input", "field sm"); ci.autocomplete = "off"; lab.appendChild(ci); c2.appendChild(lab);
+      const st2 = el("p", "status"); const r2 = el("div", "row"); const go = el("button", "btn danger", "Delete all answers"); go.type = "submit"; r2.appendChild(go); c2.append(r2, st2);
+      c2.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (ci.value.trim() !== "RESET") return setSt(st2, "Type RESET in capitals to confirm.", "err");
+        if (!adminCanSave) return setSt(st2, DENY(), "err");
+        go.disabled = true;
+        const ids = docs.map((d) => d.id); let done = 0, failed = 0;
+        for (const id of ids) {
+          try { await db.collection("answers").doc(id).delete(); done++; } catch (err) { failed++; }
+          setSt(st2, "Deleting… " + (done + failed) + " of " + ids.length, "");
+        }
+        const gone = new Set(ids); if (!failed) docs = docs.filter((d) => !gone.has(d.id));
+        go.disabled = false; ci.value = "";
+        setSt(st2, failed ? "Deleted " + done + ", but " + failed + " couldn't be deleted. " + DENY() : "Done. " + done + (done === 1 ? " team was" : " teams were") + " removed.", failed ? "err" : "ok");
+        render(); updateExport();
+      });
+      pane.appendChild(c2);
+
+      const c3 = el("div", "acard danger-zone");
+      c3.append(el("h3", null, "Restore the original settings"), el("p", "sub", "Puts titles, options, points, switches and passwords back to how they were. Answers stay."));
+      const st3 = el("p", "status"); const r3 = el("div", "row"); let armed = false;
+      const rs = el("button", "btn ghost", "Restore settings"); rs.type = "button";
+      rs.addEventListener("click", async () => {
+        if (!armed) { armed = true; rs.textContent = "Click again to confirm"; setTimeout(() => { armed = false; rs.textContent = "Restore settings"; }, 5000); return; }
+        armed = false; rs.textContent = "Restore settings";
+        const ok = await saveSettings((s) => { const d = JSON.parse(JSON.stringify(DEFAULTS)); Object.keys(s).forEach((k) => delete s[k]); Object.assign(s, d); }, "The original settings are back.");
+        setSt(st3, ok ? "The original settings are back." : $("adminFlash").textContent, ok ? "ok" : "err");
+      });
+      r3.appendChild(rs); c3.append(r3, st3); pane.appendChild(c3);
+    }
+    updateExport();
+  }
+  function updateExport() {
+    const box = $("exportBox"); if (!box) return;
+    const clean = (s) => String(s).replace(/[\t\r\n]+/g, " ").trim();
+    const head = ["Team", "Points"];
+    ALTS.forEach((n) => { head.push("Task " + n); if (TYPES[n] === "vote") head.push("Task " + n + " why"); });
+    const lines = [head];
+    docs.slice().sort((a, b) => docPoints(b) - docPoints(a)).forEach((d) => {
+      const row = [clean(d.data.group || ""), String(docPoints(d))];
+      ALTS.forEach((n) => {
+        const v = d.data.answers && d.data.answers[n]; const ok = validAnswer(n, v);
+        if (TYPES[n] === "vote") { row.push(ok ? clean(VOTES[n].options[v.c]) : ""); row.push(ok ? clean(v.why || "") : ""); }
+        else if (TYPES[n] === "text") row.push(ok ? clean(v.text) : "");
+        else row.push(ok ? String(v) : "");
+      });
+      lines.push(row);
+    });
+    box.value = lines.map((r) => r.join("\t")).join("\n");
+  }
+
+  $("adminTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-pane]"); if (!b) return; adminPane = b.dataset.pane; adminFlash(""); renderAdmin(true); });
+  $("adminToStudent").addEventListener("click", leaveAdminToStudent);
+  $("adminLock").addEventListener("click", lockAgain);
+  $("toAdmin").addEventListener("click", enterAdmin);
+  $("startToAdmin").addEventListener("click", enterAdmin);
+  $("adminSignIn").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const A = window.ANSWER_BOARD_ADMIN, st = $("adminSignInStatus"); if (!A) return;
+    setSt(st, "Signing in…", "");
+    try { await A.signIn($("adminEmail").value.trim(), $("adminPw").value); $("adminPw").value = ""; setSt(st, "", ""); await refreshAdminRights(); renderAdmin(true); }
+    catch (err) { setSt(st, "That email and password didn't work. Check them in Supabase → Authentication → Users, and that the email is in the teachers table.", "err"); }
+  });
+  $("adminSignOut").addEventListener("click", async () => { const A = window.ANSWER_BOARD_ADMIN; if (!A) return; try { await A.signOut(); } catch (e) {} await refreshAdminRights(); });
+
+  // ---------- chart scrolling ----------
+  let scrolledFor = null;
+  function updateNav() {
+    const sc = $("chartScroll");
+    const overflow = sc.scrollWidth > sc.clientWidth + 2;
+    $("chartNav").hidden = !overflow;
+    if (!overflow) return;
+    const atStart = sc.scrollLeft <= 2, atEnd = sc.scrollLeft + sc.clientWidth >= sc.scrollWidth - 2;
+    $("navLeft").disabled = atStart; $("navRight").disabled = atEnd;
+    const n = $("chart").querySelectorAll(".col").length;
+    $("navInfo").textContent = atEnd ? "End of the list, " + n + " teams" : "Scroll right for more teams (" + n + " teams)";
+  }
+  (function setupScroll() {
+    const sc = $("chartScroll");
+    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const by = (dir) => sc.scrollBy({ left: dir * sc.clientWidth * 0.8, behavior: smooth ? "smooth" : "auto" });
+    $("navLeft").addEventListener("click", () => by(-1));
+    $("navRight").addEventListener("click", () => by(1));
+    sc.addEventListener("scroll", updateNav, { passive: true });
+    addEventListener("resize", updateNav);
+    sc.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight") { by(1); e.preventDefault(); }
+      if (e.key === "ArrowLeft") { by(-1); e.preventDefault(); }
+    });
+    // Mouse wheel scrolls sideways over the bars
+    sc.addEventListener("wheel", (e) => {
+      if (sc.scrollWidth <= sc.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      const before = sc.scrollLeft; sc.scrollLeft += e.deltaY;
+      if (sc.scrollLeft !== before) e.preventDefault();
+    }, { passive: false });
+    // Drag with the mouse to scroll
+    let dragX = null, startLeft = 0;
+    sc.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      dragX = e.clientX; startLeft = sc.scrollLeft; sc.classList.add("dragging"); sc.setPointerCapture(e.pointerId);
+    });
+    sc.addEventListener("pointermove", (e) => { if (dragX !== null) sc.scrollLeft = startLeft - (e.clientX - dragX); });
+    const end = () => { dragX = null; sc.classList.remove("dragging"); };
+    sc.addEventListener("pointerup", end); sc.addEventListener("pointercancel", end);
+  })();
+
+  function render() {
+    renderCore(); applyTaskState(); renderAnnouncement(); updateMeterVisibility();
+    $("toAdmin").hidden = !isAdmin; $("startToAdmin").hidden = !isAdmin;
+  }
+  function renderCore() {
+    if (!$("startView").hidden) renderSwatches();
+    renderMeter();
+    $("groupName").textContent = shortName(myGroup());
+    const gc = groupColor(myGroup() || "x"); $("groupDot").style.background = gc; $("groupDot").style.color = gc;
+    document.querySelectorAll("#tabs .tab").forEach((a) => {
+      const n = Number(a.dataset.alt);
+      if (n === current) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      const v = myAnswer(n);
+      a.classList.toggle("answered", v !== null);
+      $("pts-" + n).textContent = v !== null ? (!scores(n) ? "✓" : ptsFor(n, v) + "p") : "";
+    });
+    document.documentElement.style.setProperty("--alt", "var(--a" + current + ")");
+    $("altBadge").textContent = current;
+    $("altTitle").textContent = TASK_TITLES[current] || "Task " + current;
+    $("answerLabel").textContent = "Your answer to task " + current + " (€)";
+
+    const vote = isVote(current), textTask5 = isText(current);
+    $("hintLine").textContent = hintFor(current);
+    if (vote || textTask5) { $("answerForm").hidden = true; $("results").hidden = true; }
+    if (!vote) { $("voteForm").hidden = true; $("voteResults").hidden = true; }
+    if (!textTask5) { $("textForm").hidden = true; $("textResults").hidden = true; }
+    if (vote) { renderVote(); return; }
+    if (textTask5) { renderText(); return; }
+    $("tip").hidden = true;
+    const mine = myAnswer(current);
+    const answered = mine !== null;
+    $("answerForm").hidden = answered && !editing;
+    $("cancelBtn").hidden = !(answered && editing);
+    $("results").hidden = !answered;
+    if (!answered) return;
+    $("mineVal").textContent = "€" + fmt(mine);
+    $("minePts").textContent = amountPts(current, mine) + " pts";
+
+    const rows = [];
+    for (const e of groupAnswers().values()) {
+      const a = e.alts[current];
+      if (a) rows.push({ group: e.group, value: a.value, pts: amountPts(current, a.value), mine: e.mine });
+    }
+    rows.sort((a, b) => b.pts - a.pts || a.group.localeCompare(b.group, "en", { numeric: true }));
+    // Axis: a line and label every 100 kr (wider steps only if answers are very large).
+    const maxVal = Math.min(MAX_ANSWER, Math.max(...rows.map((r) => Math.abs(r.value)), 0));
+    let step = 100;
+    for (const s of [100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 50000, 100000]) { step = s; if (Math.ceil(maxVal / s) <= 12) break; }
+    const axisMax = Math.max(step, Math.ceil(maxVal / step) * step);
+    const lines = axisMax / step;
+    const STEP_PX = lines <= 6 ? 40 : Math.max(20, Math.floor(240 / lines));
+    const PLOT_H = lines * STEP_PX, BASE = 54, TOP = 36;
+    $("chartArea").style.setProperty("--chart-h", (BASE + PLOT_H + TOP) + "px");
+    const yaxis = $("yaxis"); yaxis.replaceChildren();
+    const chart = $("chart"); chart.replaceChildren();
+    for (let k = 0; k <= lines; k++) {
+      const y = BASE + k * STEP_PX;
+      const lab = document.createElement("span"); lab.style.bottom = y + "px";
+      lab.textContent = "€" + fmt(k * step); if (k === 0) lab.className = "zero";
+      yaxis.appendChild(lab);
+      const gl = document.createElement("div"); gl.className = "gline" + (k === 0 ? " zero" : ""); gl.style.bottom = y + "px";
+      chart.appendChild(gl);
+    }
+    for (const r of rows) {
+      const color = groupColor(r.group);
+      const col = document.createElement("div"); col.className = "col" + (r.mine ? " me" : ""); col.setAttribute("role", "listitem");
+      col.style.width = Math.max(74, Math.ceil(shortName(r.group).length * 8.4) + 8) + "px";   // full-width bars; scroll sideways to see every team
+      col.title = r.group + ": " + "€" + fmt(r.value) + ", " + r.pts + " points";
+      col.style.color = color;
+      const amt = document.createElement("div"); amt.className = "amt"; amt.textContent = "€" + fmt(r.value);
+      const pillar = document.createElement("div"); pillar.className = "pillar"; pillar.style.background = color;
+      pillar.style.height = Math.max(3, Math.round((Math.min(Math.abs(r.value), axisMax) / axisMax) * PLOT_H)) + "px";
+      const lbl = document.createElement("div"); lbl.className = "lbl";
+      const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = shortName(r.group); nm.style.color = "var(--fg)";
+      const p = document.createElement("span"); p.className = "p"; p.textContent = (r.mine ? "you · " : "") + r.pts + " pts";
+      lbl.append(nm, p);
+      col.append(amt, pillar, lbl); chart.appendChild(col);
+    }
+    // When opening an alternative (or right after answering), bring your own bar into view.
+    if (scrolledFor !== current) {
+      scrolledFor = current;
+      const meCol = chart.querySelector(".col.me");
+      const sc = $("chartScroll");
+      sc.scrollLeft = 0;
+      if (meCol && meCol.offsetLeft + meCol.offsetWidth > sc.clientWidth) sc.scrollLeft = meCol.offsetLeft - sc.clientWidth / 2 + meCol.offsetWidth / 2;
+    }
+    updateNav();
+    $("resEmpty").hidden = rows.length > 1;
+  }
+
+  // ---------- writes ----------
+  let saveChain = Promise.resolve();   // one save at a time, each built from the latest data
+  function saveDoc(mutate) { const run = saveChain.then(() => doSave(mutate)); saveChain = run.catch(() => {}); return run; }
+  async function doSave(mutate) {
+    if (!myRef) throw { code: "no_identity" };
+    if (!loaded) throw { code: "not_ready" };   // never overwrite the stored row before it has been read
+    const body = JSON.parse(JSON.stringify(myDoc()));
+    body.answers = body.answers || {}; body.updated = body.updated || {};
+    mutate(body);
+    await myRef.set(body);
+  }
+  function writeError(e, s) {
+    if (e && e.code === "invalid_argument") { s.textContent = "The answer was not accepted. Reload the page and try again."; }
+    else if (e && e.code === "not_ready") s.textContent = "Still connecting to the answers. Try again in a moment.";
+    else if (e && e.code === "no_identity") s.textContent = "Could not connect to the answer database. Reload the page.";
+    else s.textContent = "Could not save. Check your connection and try again.";
+    s.className = "status err";
+  }
+
+  $("groupForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const g = $("groupInput").value.trim().replace(/\s+/g, " ");
+    if (!g) { $("groupStatus").textContent = "Enter a team name first."; $("groupStatus").className = "status err"; return; }
+    { const bad = findBadWord(g); if (bad) { $("groupStatus").textContent = "Please choose another team name: “" + bad + "” isn't allowed."; $("groupStatus").className = "status err"; $("groupInput").focus(); return; } }
+    localGroup = g;
+    try { localStorage.setItem("svarstavlan-group", g); } catch (err) {}
+    const colorChanged = pickedColor !== null && pickedColor !== myDoc().color;
+    if (!loaded) { pendingTeamSave = true; }   // saved as soon as the answers have loaded
+    else if (myRef && (g !== myDoc().group || colorChanged)) {
+      $("groupBtn").disabled = true;
+      try { await saveDoc((b) => { b.group = g; if (pickedColor !== null) { b.color = pickedColor; b.colorAt = new Date().toISOString(); } }); }
+      catch (err) { writeError(err, $("groupStatus")); $("groupBtn").disabled = false; return; }
+      $("groupBtn").disabled = false;
+    }
+    $("groupStatus").textContent = "";
+    showApp();
+  });
+  $("changeGroup").addEventListener("click", showStart);
+
+  $("answerForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (saving) return;
+    if (lockedFor(current)) { setStatus("This task is closed right now.", "err"); render(); return; }
+    const v = parseNum($("answerInput").value);
+    if (v === null) { setStatus("Enter a number from 0 to 1,000,000, for example 530.", "err"); return; }
+    saving = true; $("sendBtn").disabled = true; $("voteSend").disabled = true;
+    try {
+      await saveDoc((b) => { b.group = myGroup(); b.answers[current] = v; b.updated[current] = new Date().toISOString(); });
+      editing = false; $("answerInput").value = ""; setStatus("", "");
+    } catch (err) { writeError(err, $("answerStatus")); }
+    finally { saving = false; sendButtons(); render(); }
+  });
+  $("editBtn").addEventListener("click", () => {
+    editing = true; render();
+    const inp = $("answerInput"); inp.value = String(myAnswer(current)); inp.focus(); inp.select();
+    setStatus("Enter the new amount and submit again.", "");
+  });
+  $("cancelBtn").addEventListener("click", () => { editing = false; setStatus("", ""); render(); });
+
+  // ---------- lock screen ----------
+  const PASS_HASH = "8e8713b7de58725ef2a0dc87f88b5d7df614dcaeff28790189ed15f84efda3de";
+  const ADMIN_HASH = "019fb88521336663407f087b7b088d9e8a0835cd2d467e67cdc48342aec3042e";   // original admin code (can be changed in the admin panel)
+  async function hashPass(p) {
+    const clean = String(p).trim().replace(/^#/, "");
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("svarstavlan:" + clean));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  function enter() {
+    $("lockView").hidden = true; $("meter").hidden = false;
+    showStart();   // team name is confirmed on every visit (pre-filled if known)
+    updateMeterVisibility();
+  }
+  $("lockForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const st = $("lockStatus");
+    const h = await hashPass($("lockInput").value).catch(() => null);
+    $("lockBtn").disabled = true;
+    await Promise.race([settingsLoaded, new Promise((r) => setTimeout(r, 3000))]);   // changed passwords live in the settings
+    $("lockBtn").disabled = false;
+    const studentHash = settings.codes.student || PASS_HASH, adminHash = settings.codes.admin || ADMIN_HASH;
+    const A = window.ANSWER_BOARD_ADMIN;
+    if (h && h !== studentHash && A && A.tryCode) {
+      // the admin code is checked by the database; if it can't check codes yet, fall back to the old look-only check
+      $("lockBtn").disabled = true;
+      const r = await A.tryCode($("lockInput").value).catch(() => "error");
+      $("lockBtn").disabled = false;
+      if (r === "ok" || (r === "error" && h === adminHash)) { isAdmin = true; $("lockInput").value = ""; st.textContent = ""; enterAdmin(); return; }
+    } else if (h && h === adminHash) { isAdmin = true; $("lockInput").value = ""; st.textContent = ""; enterAdmin(); return; }
+    if (!h || h !== studentHash) { st.textContent = "Wrong password. Try again."; st.className = "status err"; $("lockInput").select(); return; }
+    isAdmin = false;
+    $("lockInput").value = ""; st.textContent = "";    enter();
+  });
+
+  // ---------- start ----------
+  applySettings();
+  setStatus("", "");
+  readHash();
+  $("lockInput").focus();   // password is asked on every visit
+
+  (async () => {
+    try { [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]); } catch (e) { db = null; }
+    if (!db) settingsReady();
+    if (!db) {
+      notice((window.ANSWER_BOARD_CONFIGURED ? "Could not connect to the answer database. Check your connection and reload the page." : "This page is not connected to its database yet. Fill in config.js as described in the README."));
+      $("sendBtn").disabled = true; $("voteSend").disabled = true; return;
+    }
+    myId = user ? await user.id() : null;
+    if (myId) myRef = db.collection("answers").doc(myId);
+    else { notice("Could not connect to the answer database. Reload the page."); $("sendBtn").disabled = true; $("voteSend").disabled = true; }
+    if (user && (await user.can("data.write")) === false) {
+      canWrite = false; $("sendBtn").disabled = true; $("voteSend").disabled = true;
+      notice("This device could not sign in to the answer database. Reload the page.");
+    }
+    // teacher settings: titles, points, open/closed tasks, passwords ...
+    db.collection("config").doc("settings").onSnapshot((snap) => {
+      settings = sanitizeSettings(snap && snap.exists ? snap.data() : null);
+      applySettings(); settingsReady();
+      render(); if (!$("adminView").hidden) renderAdmin(false);
+    }, () => { settingsReady(); });
+    const timer = setTimeout(() => notice("Answers cannot be reached right now. The page updates by itself when the connection is back."), 10000);
+    db.collection("answers").onSnapshot((snap) => {
+      docs = snap.docs.filter((d) => d.exists).map((d) => ({ id: d.id, data: cleanDoc(d.data() || {}) }));
+      if (!snap.metadata.fromCache) { clearTimeout(timer); if (canWrite && myId) notice(""); }
+      if (!loaded && !snap.metadata.fromCache) {   // only trust a confirmed snapshot before saving anything
+        loaded = true;
+        const g = myDoc().group;
+        if (typeof g === "string" && g && !localGroup) { localGroup = g; if (!$("startView").hidden && !$("groupInput").value) $("groupInput").value = g; }
+        if (localGroup && myRef && (pendingTeamSave || !g)) { pendingTeamSave = false; saveDoc(teamMutator(localGroup)).catch(() => {}); }
+      }
+      render(); if (!$("adminView").hidden) renderAdmin(false);
+    }, () => { clearTimeout(timer); notice("The connection to the answers was lost. Reload the page to see the latest answers."); });
+  })();
+})();
+</script>
+
+</body>
+</html>
